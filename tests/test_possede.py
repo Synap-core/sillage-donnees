@@ -113,7 +113,7 @@ def test_what_french_groups_control_abroad(doc):
     assert [y["year"] for y in ab["years"]] == [2021, 2022, 2023, 2024] and ab["countriesYear"] == 2024 == doc["control"]["countriesYear"]
     w = year(ab["years"], 2024)
     assert (w["world"]["employed"], w["world"]["enterprises"]) == (7573889.0, 59571.0)
-    assert w["world"]["employed"] == w["intraEu"]["employed"] + w["extraEu"]["employed"]
+    assert abs(w["world"]["employed"] - w["intraEu"]["employed"] - w["extraEu"]["employed"]) <= 1  # Eurostat rounds each cell
     assert w["world"]["enterprises"] == w["intraEu"]["enterprises"] + w["extraEu"]["enterprises"]
     assert w["world"]["turnover"] == 2496815.86 and w["world"]["investment"] == 162964.94
     top = ab["countries"]
@@ -148,9 +148,12 @@ def test_a_secret_value_stays_null_never_zero(raw):
     assert doc["controlAbroad"]["countries"][-1]["code"] == "DE"  # no value: after all the others, not ranked as zero
     assert 0.0 not in [v for c in doc["controlAbroad"]["countries"] for v in (c["enterprises"], c["employed"], c["turnover"], c["investment"])]
     assert failed(doc) == set()
-    # a secret total is another matter: the page cannot do without it
-    with pytest.raises(RuntimeError, match="valeur absente"):
-        ps.derive(_without_cell(raw, "es-ailleurs", indic_sbs="EMP_NR", partner="WRL_REST", time="2024"), generated_at="2026-12-28T16:00:00Z")
+    # a secret total: that year waits, the latest complete one is shown with its own year
+    older = json.loads(ps.derive(_without_cell(raw, "es-ailleurs", indic_sbs="EMP_NR", partner="WRL_REST", time="2024"), generated_at="2026-12-28T16:00:00Z"))
+    assert older["controlAbroad"]["countriesYear"] == 2023 == older["controlAbroad"]["years"][-1]["year"] and failed(older) == set()
+    # fewer than three complete years: nothing to show
+    with pytest.raises(RuntimeError, match="années seulement"):
+        ps.control_abroad(raw, ["US"], 2022)
 
 
 def test_the_old_published_file_has_no_field_and_still_passes(doc):
