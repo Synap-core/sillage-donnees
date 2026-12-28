@@ -361,7 +361,8 @@ def test_a_published_file_that_still_has_the_fact_checks_is_never_made_again_and
     with pytest.raises(ValueError):
         m.MediasPage.model_validate(doc)  # the contract no longer knows it: a new file with it is refused
     assert "factChecks" not in pages.without_withdrawn(doc) and pages.without_withdrawn(doc) != doc
-    gone = {k: v for k, v in doc.items() if k != "factChecks"}
+    # without the made-up outlets of the fixture: they are not in the real panel, so they would count as withdrawn too
+    gone = {k: v for k, v in doc.items() if k not in ("factChecks", "outlets", "outletsInfo")}
     assert pages.without_withdrawn(gone) == gone, "once it is gone the exception wears out"
 
 
