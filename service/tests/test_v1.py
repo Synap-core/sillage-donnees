@@ -324,7 +324,7 @@ def test_the_watcher_uses_the_rules_of_the_repository_and_names_what_is_late(dat
         d = get(c, "/v1/fraicheur").json()
     assert d["ok"] is False and d["nombre_en_retard"] == 3
     assert {r["group"]: r["status"] for r in d["retards"]} == {"medias": "en-retard", "radar": "en-retard", "votes": "absent"}
-    assert d["resume"].startswith("3 groupes sur 13 en retard : ") and "5 jours sans mise à jour, maximum 3 jours" in d["resume"] and "fichier absent" in d["resume"]
+    assert d["resume"].startswith("3 groupes sur 14 en retard : ") and "5 jours sans mise à jour, maximum 3 jours" in d["resume"] and "fichier absent" in d["resume"]
     late = next(r for r in d["retards"] if r["group"] == "medias")
     assert late["maxDays"] == fraicheur.RULES["medias"].max_days and "medias.json" in late["message"]
     # the very same verdict as the command line's, row by row
