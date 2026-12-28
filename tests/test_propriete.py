@@ -356,13 +356,12 @@ def test_agreement_cases():
     assert pr.agreement({"status": "relie", "direct": None}, {"status": "non-trouvee", "chain": []}) == "gleif-seule"
 
 
-def test_combined_chain_stops_on_a_loop_and_at_six_steps(world):
-    entities, edges, _ = world
-    by_child, by_siren = pr.edges_by_child(edges), pr.index_by_siren(entities)
+def test_combined_chain_stops_on_a_loop_and_at_six_steps():
+    # The directing companies only: with the register's extract, 552025314 has a real parent, which rightly comes first.
     ring = {"552025314": {"at": "2026-12-28", "found": True, "links": [lead("111111118", "A")]},
             "111111118": {"at": "2026-12-28", "found": True, "links": [lead("552025314", "B")]}}
     steps = pr.combined_chain("999999998", ring | {"999999998": {"at": "2026-12-28", "found": True, "links": [lead("552025314", "C")]}},
-                              entities, by_child, by_siren, set())
+                              {}, {}, {}, set())
     assert [t["siren"] for t in steps] == ["552025314", "111111118"]  # the second one points back to the first: cut
     long = {f"{i:09d}": {"at": "x", "found": True, "links": [lead(f"{i + 1:09d}", "N")]} for i in range(1, 12)}
     assert len(pr.combined_chain("000000001", long, {}, {}, {}, set())) == 6  # six steps at most, whatever the SIREN checks say
