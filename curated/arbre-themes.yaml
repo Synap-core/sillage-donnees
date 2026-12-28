@@ -137,6 +137,11 @@ themes:
       - {id: 2507, nom: "Polymers and Plastics"}
       - {id: 2503, nom: "Ceramics and Composites"}
       - {id: 1107, nom: "Forestry"}
+    sous_domaines_voisins:   # seulement pour mesurer une règle candidate (la chaux est étudiée dans le patrimoine) : ne change pas la page
+      - {id: 1204, nom: "Archeology"}
+      - {id: 1206, nom: "Conservation"}
+      - {id: 2505, nom: "Materials Chemistry"}
+      - {id: 2205, nom: "Civil and Structural Engineering"}
     sujets:
       - {id: T10661, nom: "biodegradable polymer synthesis and properties"}
       - {id: T10610, nom: "Advanced Cellulose Research Studies"}

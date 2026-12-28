@@ -79,6 +79,7 @@ MIN_MOMENTUM_BASE = 15  # fewer studies in the comparison years: no momentum, ne
 MIN_STAGE_PROJECTS = 5  # fewer projects: the stage is null, never guessed
 AGE_SHARE = 0.10  # the age of a point: the first year it reaches this share of its present yearly volume in the theme
 MAX_POINTS = 90
+REPORT = False  # `--mesure-regles`: the log says what each candidate rule would let in and out; the page is not changed
 SERIES_FROM = 2010  # the yearly counts of a point start here, for the small curve of its card
 EXPLAIN_MAX = 200
 EXPLAIN_MIN_WORDS = 5  # a Wikidata description shorter than this says too little
@@ -118,6 +119,7 @@ class Theme:
     classes: tuple[tuple[str, int], ...]  # (Wikidata class, steps up allowed)
     banned: tuple[str, ...]
     families: tuple[tuple[str, str, tuple[str, ...]], ...] = ()  # (id, French name, Wikidata classes), nearest class first
+    neighbours: tuple[tuple[int, str], ...] = ()  # neighbouring sub-fields: only for the candidate-rule report, never for the page
 
     @property
     def filled(self) -> bool:
@@ -132,7 +134,7 @@ def load_themes(path: Path | None = None) -> list[Theme]:
         out.append(Theme(t["slug"], t["titre"], t.get("question"), pairs("sous_domaines"), pairs("sujets"), pairs("sujets_ecartes"),
                          tuple((x["id"], x.get("niveaux", MAX_DEPTH)) for x in t.get("classes", [])),
                          tuple(x["id"] for x in t.get("classes_exclues", [])),
-                         tuple((f["id"], f["nom"], tuple(f["classes"])) for f in t.get("familles", []))))
+                         tuple((f["id"], f["nom"], tuple(f["classes"])) for f in t.get("familles", [])), pairs("sous_domaines_voisins")))
     return out
 
 
@@ -499,9 +501,10 @@ def short_text(text: str | None, limit: int = EXPLAIN_MAX) -> str | None:
     """An explanation in plain text: no parenthesis (pronunciations, dates), one line, at most `limit` characters, cut at a word."""
     if not text:
         return None
-    for _ in range(4):  # nested parentheses
-        text = re.sub(r"\s*\([^()]*\)", "", text)
+    for _ in range(4):  # nested parentheses, with a formula's subscript glued after them: `(C3H6)n`
+        text = re.sub(r"\s*\([^()]*\)[a-z]{0,2}(?![\wéèêàâîôûç-])", "", text)
     text = re.sub(r"\s*\[[^\]]*\]", "", text)
+    text = re.sub(r"\s*[—–]\s*\w{0,2}\s*[—–]", "", text)  # `poly —n —`: a formula with its brackets lost
     text = re.sub(r"\s+", " ", text).strip().replace(" ,", ",").replace(" .", ".")
     if not text:
         return None
@@ -516,12 +519,12 @@ def clean_title(title: str) -> str:
     return re.sub(r"\s+\([^)]*\)\s*$", "", title).strip()
 
 
-def pick_things(words: dict[str, Word], theme: Theme, oa: OpenAlex, wd: Wikidata, funnel: dict) -> list[Word]:
+def pick_things(words: dict[str, Word], theme: Theme, oa: OpenAlex, wd: Wikidata, funnel: dict, min_work: int = MIN_WORK) -> list[Word]:
     """Rules 1 to 4: from the candidate words to the things that have a French article."""
     classes, banned = dict(theme.classes), set(theme.banned)
     first = []
     for w in sorted(words.values(), key=lambda x: x.id):
-        if w.work < MIN_WORK:
+        if w.work < min_work:
             funnel["assez-etudie"].append(w.name)
         elif spread(w.topics) > MAX_SPREAD:
             funnel["pas-general"].append(w.name)
@@ -615,6 +618,45 @@ def age_of(by_year: dict[int, int], last_full: int, work: int | None) -> int | N
     if volume <= 0:
         return None
     return next((y for y in sorted(by_year) if y <= last_full and by_year[y] >= AGE_SHARE * volume), None)
+
+
+def report_rules(theme: Theme, words: dict[str, Word], points: list[dict], leads: dict[str, Word], oa: OpenAlex, wd: Wikidata,
+                 topics: dict[str, str], now: tuple[int, int]) -> None:
+    """Candidate rules, measured and only logged (`--mesure-regles`): what each would let in and out of THIS domain, with names.
+    A: a thing with 30 to 99 studies in the domain enters when it has at least MIN_WORK in the domain widened to its neighbouring sub-fields.
+    B: a point leaves when its studies in the domain are under a share of all its studies in the world over the same years."""
+    span = f"{now[0]}-{now[1]}"
+    print(f"REGLE-CANDIDATE [{theme.slug}] mesure sur les années {span} ; la page n'est pas changée", flush=True)
+    near = {k: w for k, w in words.items() if 30 <= w.work < MIN_WORK and spread(w.topics) <= MAX_SPREAD}
+    if theme.neighbours and near:
+        wide = dict(topics)
+        for sid, _ in theme.neighbours:
+            for t in oa.ask("topics", filter=f"subfield.id:{sid}", per_page=200, select="id,display_name")["results"]:
+                wide[t["id"].rsplit("/", 1)[-1]] = t["display_name"]
+        ok = pick_things(near, theme, oa, wd, defaultdict(list), min_work=30)
+        ok = [w for w in ok if family_of(w.qid, theme, wd)]
+        got: dict[str, int] = {}
+        for i in range(0, len(ok), BATCH):
+            chunk = ok[i : i + BATCH]
+            res = oa.groups(f"primary_topic.id:{'|'.join(sorted(wide))},keywords.id:{'|'.join(w.id for w in chunk)},publication_year:{span}")
+            got |= {k: v[1] for k, v in res.items()}
+        enter = sorted(((got.get(w.id, 0), w.name) for w in ok if got.get(w.id, 0) >= MIN_WORK), reverse=True)
+        print(f"REGLE-CANDIDATE A voisins ({', '.join(n for _, n in theme.neighbours)}) : {len(ok)} choses connues entre 30 et {MIN_WORK - 1} études, "
+              f"{len(enter)} entreraient avec {MIN_WORK} études ou plus dans le domaine élargi : " + "; ".join(f"{n} ({c})" for c, n in enter), flush=True)
+        print("REGLE-CANDIDATE A écartées restantes : " + "; ".join(w.name for w in ok if got.get(w.id, 0) < MIN_WORK), flush=True)
+    else:
+        print("REGLE-CANDIDATE A voisins : pas de `sous_domaines_voisins` dans le fichier relu ou aucun mot proche du seuil", flush=True)
+    ids = sorted(leads)
+    total: dict[str, int] = {}
+    for i in range(0, len(ids), BATCH):
+        res = oa.groups(f"keywords.id:{'|'.join(ids[i : i + BATCH])},publication_year:{span}")
+        total |= {k: v[1] for k, v in res.items()}
+    shares = sorted(((p["travail"] / total[p["id"]], p["nom"], p["travail"], total[p["id"]]) for p in points if p["travail"] and total.get(p["id"])))
+    print("REGLE-CANDIDATE B part du domaine (études du domaine / études dans le monde, mêmes années), du plus bas au plus haut : "
+          + "; ".join(f"{n} {sh:.0%} ({a}/{b})" for sh, n, a, b in shares), flush=True)
+    for cut in (0.05, 0.10, 0.20):
+        out = [n for sh, n, _, _ in shares if sh < cut]
+        print(f"REGLE-CANDIDATE B seuil {cut:.0%} : sortiraient {len(out)} sur {len(shares)} : " + "; ".join(out), flush=True)
 
 
 def build_theme(theme: Theme, oa: OpenAlex, wd: Wikidata, projects: list[list], today: dt.date) -> dict:
@@ -778,6 +820,8 @@ def build_theme(theme: Theme, oa: OpenAlex, wd: Wikidata, projects: list[list], 
     n_missing = len(wait)
     calls_tomorrow = (math.ceil(sum(1 for p in wait if p["travail"] is None) / BATCH) * 4 + sum(1 for p in wait if p["travail"] is None)
                       + sum(1 for p in wait if "age" in p["mesuresManquantes"]))
+    if REPORT and live:
+        report_rules(theme, words, points, {g[0].id: g[0] for g in groups}, oa, wd, topics, now)
     funnel_out = [{"id": rid, "texte": text, "ecartes": len(funnel.get(rid, [])), "exemples": sorted(funnel.get(rid, []), key=lambda s: (len(s), s))[:6]}
                   for rid, text in RULES]
     return {
@@ -812,7 +856,9 @@ def derive(oa: OpenAlex, wd: Wikidata, projects: list[list], stamps: dict, today
     previous = previous or {}
     notes = notes if notes is not None else []
     now, before = windows(today)
-    out = []
+    out: list[dict] = []
+    failed: list[BaseException] = []
+    built_ok = 0
     for t in themes:
         if not t.filled or (only is not None and t.slug not in only):
             kept = previous.get(t.slug)
@@ -821,8 +867,11 @@ def derive(oa: OpenAlex, wd: Wikidata, projects: list[list], stamps: dict, today
         try:
             built = build_theme(t, oa, wd, projects, today)
         except (Budget, httpx.HTTPError, KeyError, RuntimeError) as exc:
+            failed.append(exc)
             if t.slug not in previous:
-                raise
+                notes.append(f"{t.slug} : pas calculé, rien de publié avant ({type(exc).__name__} : {str(exc)[:120]})")
+                out.append(empty_theme(t))
+                continue
             notes.append(f"{t.slug} : gardé tel que publié ({type(exc).__name__} : {str(exc)[:120]})")
             out.append(previous[t.slug])
             continue
@@ -832,6 +881,9 @@ def derive(oa: OpenAlex, wd: Wikidata, projects: list[list], stamps: dict, today
             out.append(old)
             continue
         out.append(built)
+        built_ok += 1
+    if failed and not built_ok:
+        raise failed[0]  # nothing was computed: the run fails, it does not publish an unchanged page as if it had worked
     where: dict[str, list[str]] = defaultdict(list)  # one Wikidata item is one thing, whatever the domain
     for t in out:
         for pt in t["points"]:
@@ -1036,13 +1088,15 @@ def previous_themes(source: str | None) -> dict[str, dict]:
 
 
 def run(dest: Path | None = None, offline: bool = False, reuse: bool = False, no_openalex: bool = False, today: dt.date | None = None,
-        only: list[str] | None = None, previous: str | None = None) -> list[Result]:
+        only: list[str] | None = None, previous: str | None = None, measure_rules: bool = False) -> list[Result]:
     """Ask the sources (or read the newest snapshot), derive, check, and write only if every check passes.
     `only`: the themes to compute (the others stay as `previous` published them)."""
     import os
 
     today = today or dt.date.today()
     notes: list[str] = []
+    global REPORT
+    REPORT = measure_rules
     try:
         known = {t.slug for t in load_themes()}
         if only and not set(only) <= known:

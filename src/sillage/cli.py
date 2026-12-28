@@ -62,6 +62,7 @@ def main(argv: list[str] | None = None) -> int:
     ar.add_argument("--no-openalex", action="store_true", help="n'appelle pas OpenAlex (budget du jour épuisé) : ce qui manque reste vide et dit « à mesurer »")
     ar.add_argument("--theme", action="append", help="ne refait que ce domaine (répétable) ; les autres restent tels que publiés")
     ar.add_argument("--previous", help="la page déjà publiée : un fichier, ou « store » pour le magasin public (SILLAGE_DATA_URL)")
+    ar.add_argument("--mesure-regles", action="store_true", help="écrit dans le journal ce que chaque règle candidate ferait entrer et sortir (la page ne change pas)")
     ar.add_argument("--out", help="écrit la page ici plutôt que dans out/pages/arbre.json")
     pr = sub.add_parser("propriete", help="liens de propriété GLEIF des entreprises suivies → out/pages/propriete.json + out/maison/propriete.parquet")
     pr.add_argument("--offline", action="store_true", help="ne télécharge rien : dérive du dernier instantané")
@@ -125,7 +126,7 @@ def main(argv: list[str] | None = None) -> int:
         from .arbre import FILE, run
 
         results = run(dest=Path(args.out) if args.out else None, offline=args.offline, reuse=args.reuse or args.no_openalex, no_openalex=args.no_openalex,
-                      only=args.theme, previous=args.previous)
+                      only=args.theme, previous=args.previous, measure_rules=args.mesure_regles)
         for name, ok, detail in results:
             print(f"{'OK  ' if ok else 'FAIL'} {name:34} {detail}")
         failed = sum(not ok for _, ok, _ in results)

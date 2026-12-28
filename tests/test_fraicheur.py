@@ -80,11 +80,11 @@ def test_cli_unreadable_store_is_an_error(monkeypatch, capsys):
 
 
 def test_summary_is_one_plain_sentence():
-    assert fraicheur.summary(fraicheur.judge(docs(), NOW)) == "Tout est à jour : les 13 groupes de données respectent leur délai."
+    assert fraicheur.summary(fraicheur.judge(docs(), NOW)) == "Tout est à jour : les 14 groupes de données respectent leur délai."
     late = fraicheur.summary(fraicheur.judge(docs(medias=5, radar=30), NOW))
-    assert late.startswith("2 groupes sur 13 en retard : ") and "5 jours sans mise à jour, maximum 3 jours" in late and late.endswith(".")
+    assert late.startswith("2 groupes sur 14 en retard : ") and "5 jours sans mise à jour, maximum 3 jours" in late and late.endswith(".")
     many = fraicheur.summary(fraicheur.judge(docs(medias=5, radar=30, votes=9, economie=20, communes=99), NOW))
-    assert "5 groupes sur 13" in many and "et 2 autres" in many
+    assert "5 groupes sur 14" in many and "et 2 autres" in many
     d = docs()
     d["economie"] = None
     assert "fichier absent" in fraicheur.summary(fraicheur.judge(d, NOW))

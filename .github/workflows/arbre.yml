@@ -63,6 +63,7 @@ jobs:
           DOMAINS: ${{ steps.pick.outputs.domains }}
         run: |
           flags=(--previous store)
+          if [ "$DRY_RUN" = "true" ]; then flags+=(--mesure-regles); fi   # a dry run also logs what each candidate rule would let in and out (REGLE-CANDIDATE lines)
           for d in $DOMAINS; do flags+=(--theme "$d"); done
           uv run --no-dev sillage arbre "${flags[@]}" | tee arbre.log
       - name: Keep the result for reading

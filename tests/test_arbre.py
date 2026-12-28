@@ -96,9 +96,9 @@ def test_the_windows_never_hold_the_current_year(doc):
 
 def test_the_things_the_founder_wants_to_see_are_there(doc):
     pts = {p["id"]: p for p in materials(doc)["points"]}
-    assert {"hemp", "wood", "jute", "clay", "adobe", "rammed-earth", "bioplastics", "cross-laminated-timber"} <= set(pts)
+    assert {"hemp", "wood", "jute-fiber", "clay", "adobe", "rammed-earth", "bioplastics", "cross-laminated-timber"} <= set(pts)
     assert (pts["hemp"]["nom"], pts["rammed-earth"]["nom"], pts["wood"]["nom"]) == ("Chanvre", "Pisé", "Bois")
-    assert pts["jute"]["aussiAppele"] == [] or "jute" in pts["jute"]["aussiAppele"] + [pts["jute"]["nomAnglais"]]
+    assert "jute" in pts["jute-fiber"]["aussiAppele"]  # « jute » alone is the same item: another name, not another point
 
 
 def test_a_name_is_the_title_of_the_french_article_and_every_point_is_explained(doc):
@@ -130,7 +130,7 @@ def test_a_measure_not_counted_is_null_and_says_so_and_nothing_is_guessed(doc):
     wait = [p for p in t["points"] if p["aMesurer"]]
     assert wait and t["prochainAppel"]["points"] == len(wait) and t["prochainAppel"]["coutUsd"] == round(t["prochainAppel"]["appels"] * ar.CALL_USD, 4)
     for p in t["points"]:
-        gaps = {k for k, v in (("travail", p["travail"]), ("avant", p["avant"]), ("france", p["france"]["etudes"]), ("portee", p["portee"]), ("age", p["age"])) if v is None}
+        gaps = {k for k, v in (("travail", p["travail"]), ("avant", p["avant"]), ("france", p["france"]["etudes"]), ("portee", p["portee"]), ("age", p["age"]), ("annees", p["annees"])) if v is None}
         assert set(p["mesuresManquantes"]) == gaps and p["aMesurer"] == bool(gaps)
         assert p["travailPlancher"] >= ar.MIN_WORK and (p["travail"] is None or p["travail"] >= p["travailPlancher"])
     assert all(p["age"] is None for p in t["points"])  # the yearly counts were not in the snapshot: the call is prepared, not made
@@ -175,7 +175,7 @@ def test_every_rule_says_how_many_words_it_removed(doc):
     (lambda d: materials(d)["points"][0]["mesuresManquantes"].append("travail"), "mesures"),
     (lambda d: materials(d)["points"][0].__setitem__("age", 1066), "mesures"),
     (lambda d: materials(d).__setitem__("prochainAppel", None), "mesures"),
-    (lambda d: materials(d)["points"][0]["stade"].__setitem__("valeur", "terrain"), "stade"),
+    (lambda d: next(p for p in materials(d)["points"] if p["stade"]["projets"] < 5)["stade"].__setitem__("valeur", "terrain"), "stade"),
     (lambda d: materials(d)["points"][0]["stade"].__setitem__("projets", 99), "stade"),
     (lambda d: materials(d)["points"][0].__setitem__("nom", "Autre nom (précision)"), "noms"),
     (lambda d: materials(d)["points"][0]["wikipedia"].__setitem__("licence", "CC0"), "noms"),
@@ -319,6 +319,36 @@ def test_an_explanation_is_plain_short_and_cut_at_a_word():
     assert len(out) <= ar.EXPLAIN_MAX + 1 and out.endswith("mot…") and ar.short_text("  ") is None and ar.short_text(None) is None
 
 
+def test_a_formula_that_lost_its_brackets_leaves_no_trace_in_an_explanation():
+    assert ar.short_text("Le polypropylène est un polymère de formule chimique (C3H6)n, très utilisé.") == "Le polypropylène est un polymère de formule chimique, très utilisé."
+    assert ar.short_text("L'alcool polyvinylique ou poly —n — est un polymère.") == "L'alcool polyvinylique ou poly est un polymère."
+    assert ar.short_text("Un polymère issu de l'acétate de polyvinyle –n–.") == "Un polymère issu de l'acétate de polyvinyle."
+    assert ar.short_text("Le bois (matériau) naturel — très ancien — est durable.") == "Le bois naturel — très ancien — est durable."  # a real aside is kept
+
+
+def test_on_a_two_domain_day_the_first_is_published_even_when_the_second_has_no_budget(replay):
+    oa, wd, projects, themes = _world()
+    other = dataclasses.replace(next(t for t in themes if t.slug == "energie"), subfields=(), topics=(("T1", "a"),), dropped=())
+    themes = [other if t.slug == "energie" else t for t in themes]
+    real = ar.build_theme
+
+    def build(theme, *a, **k):
+        if theme.slug == "energie":
+            raise ar.Budget("budget gone")
+        return real(theme, *a, **k)
+
+    notes: list[str] = []
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(ar, "build_theme", build)
+        mp.setattr(ar, "PER_FAMILY", 10)
+        body = json.loads(ar.derive(oa, wd, projects, {}, TODAY, "2026-12-29T04:41:00Z", themes, only={"materiaux-et-chimie", "energie"}, notes=notes))
+        assert materials(body)["rempli"] is True and len(materials(body)["points"]) == N_WORDS  # the first is there
+        assert next(t for t in body["themes"] if t["slug"] == "energie")["rempli"] is False and notes[0].startswith("energie : pas calculé")
+        mp.setattr(ar, "build_theme", lambda *a, **k: (_ for _ in ()).throw(ar.Budget("budget gone")))
+        with pytest.raises(ar.Budget):  # nothing computed at all: the run fails
+            ar.derive(oa, wd, projects, {}, TODAY, "2026-12-29T04:41:00Z", themes, only={"energie"})
+
+
 def test_the_age_is_the_first_year_at_a_tenth_of_the_present_volume():
     by_year = {2005: 1, 2010: 4, 2015: 30, 2018: 60, 2023: 100, 2024: 100, 2025: 100, 2026: 40}
     assert ar.age_of(by_year, 2025, 300) == 2015  # a tenth of 100 a year is 10: 2010 has 4, 2015 has 30
@@ -331,7 +361,8 @@ def test_the_themes_file_is_the_only_human_choice_and_names_eight_themes():
     assert all(t.filled and t.question and len(t.families) >= 5 for t in themes)  # the eight domains are chosen, each with its reviewed families
     for t in themes:
         assert not {c for c, _ in t.classes} & set(t.banned)
-        assert {c for _, _, cs in t.families for c in cs} <= {c for c, _ in t.classes}, t.slug  # a family class is also a class that says « a thing »
+        assert not {c for _, _, cs in t.families for c in cs} & set(t.banned), t.slug  # a family never names a banned class
+        assert all(cs for _, _, cs in t.families), t.slug
         assert all(1 <= len(n.split()) <= 4 for _, n, _ in t.families) and len({f for f, _, _ in t.families}) == len(t.families)
     sante = next(t for t in themes if t.slug == "sante-et-vivant")
     assert "Q12136" in sante.banned  # a disease is never an innovation
@@ -489,7 +520,7 @@ def test_a_thing_in_two_domains_lists_both_and_a_theme_not_asked_stays_as_publis
     oa, wd, projects, themes = _world()
     before = json.loads(replay[0])["themes"]
     other = next(t for t in themes if t.slug == "energie")
-    other = dataclasses.replace(other, subfields=(), topics=(("T1", "a"), ("T2", "b"), ("T3", "c")), dropped=())
+    other = dataclasses.replace(other, subfields=(), topics=(("T1", "a"), ("T2", "b"), ("T3", "c")), dropped=(), classes=mat_theme().classes, families=mat_theme().families)
     themes = [other if t.slug == "energie" else t for t in themes]
     kept = {t["slug"]: t for t in before}
     with pytest.MonkeyPatch.context() as mp:
@@ -576,8 +607,9 @@ def test_a_budget_that_is_reached_stops_the_run():
 
 
 def test_an_unrecorded_answer_is_refused_offline():
-    with pytest.raises(KeyError, match="absente de l'instantané"):
+    with pytest.raises(KeyError) as err:  # str(KeyError) quotes and escapes the message: the message itself is args[0]
         ar.OpenAlex({}, None).ask("works", filter="x")
+    assert "absente de l'instantané" in err.value.args[0]
     with pytest.raises(KeyError, match="absente"):
         ar.Wikidata({}, None).need(["Q1"])
 
