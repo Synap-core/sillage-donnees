@@ -6,6 +6,7 @@ import argparse
 import json
 import os
 import sys
+from pathlib import Path
 
 from .runlog import RunLog
 
@@ -59,6 +60,9 @@ def main(argv: list[str] | None = None) -> int:
     ar.add_argument("--offline", action="store_true", help="ne télécharge rien : dérive du dernier instantané")
     ar.add_argument("--reuse", action="store_true", help="reprend les réponses du dernier instantané et ne demande que les manquantes")
     ar.add_argument("--no-openalex", action="store_true", help="n'appelle pas OpenAlex (budget du jour épuisé) : ce qui manque reste vide et dit « à mesurer »")
+    ar.add_argument("--theme", action="append", help="ne refait que ce domaine (répétable) ; les autres restent tels que publiés")
+    ar.add_argument("--previous", help="la page déjà publiée : un fichier, ou « store » pour le magasin public (SILLAGE_DATA_URL)")
+    ar.add_argument("--out", help="écrit la page ici plutôt que dans out/pages/arbre.json")
     pr = sub.add_parser("propriete", help="liens de propriété GLEIF des entreprises suivies → out/pages/propriete.json + out/maison/propriete.parquet")
     pr.add_argument("--offline", action="store_true", help="ne télécharge rien : dérive du dernier instantané")
     po = sub.add_parser("possede", help="qui possède la France ? vue d'ensemble (titres, dividendes, contrôle étranger) → out/pages/possede.json")
@@ -120,7 +124,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "arbre":
         from .arbre import FILE, run
 
-        results = run(offline=args.offline, reuse=args.reuse or args.no_openalex, no_openalex=args.no_openalex)
+        results = run(dest=Path(args.out) if args.out else None, offline=args.offline, reuse=args.reuse or args.no_openalex, no_openalex=args.no_openalex,
+                      only=args.theme, previous=args.previous)
         for name, ok, detail in results:
             print(f"{'OK  ' if ok else 'FAIL'} {name:34} {detail}")
         failed = sum(not ok for _, ok, _ in results)

@@ -60,7 +60,7 @@ RULES: dict[str, Rule] = {
                   "contrats en continu, comptes des communes et dépenses du pays à l'année", 12),
     "innovation-mesures": Rule("innovation-mesures.json", "Innovation : mesures de progrès par domaine", "une fois par semaine",
                                "annuelle pour la plupart, à des dates différentes selon la source", 9),
-    "arbre": Rule("arbre.json", "Innovation : l'arbre qui pousse tout seul (matériaux)", "une fois par semaine",
+    "arbre": Rule("arbre.json", "Innovation : l'arbre qui pousse tout seul (huit domaines)", "un domaine par jour (deux le dimanche)",
                   "OpenAlex en continu, Wikidata en continu, CORDIS chaque mois", 12),
     "propriete": Rule("propriete.json", "Qui contrôle les entreprises suivies (liens de propriété GLEIF)", "une fois par semaine",
                       "GLEIF publie une copie complète chaque jour", 12),

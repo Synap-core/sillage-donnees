@@ -54,6 +54,13 @@ def doc(body):
     return json.loads(body)
 
 
+def mat_theme():
+    return next(t for t in ar.load_themes() if t.slug == "materiaux-et-chimie")
+
+
+ONLY = {"materiaux-et-chimie"}
+
+
 def materials(doc) -> dict:
     return next(t for t in doc["themes"] if t["slug"] == "materiaux-et-chimie")
 
@@ -113,7 +120,7 @@ def test_an_image_keeps_its_file_author_licence_and_page_and_is_never_downloaded
 def test_families_are_in_plain_french_from_reviewed_wikidata_classes(doc):
     t = materials(doc)
     names = {f["nom"] for f in t["familles"]}
-    wanted = {name for _, name, _ in next(x for x in ar.load_themes() if x.filled).families}
+    wanted = {name for _, name, _ in mat_theme().families}
     assert names <= wanted and {"Bois et dérivés", "Fibres végétales", "Béton et ciment"} <= names
     assert all(not f["nom"].startswith("Autour") for f in t["familles"])
 
@@ -172,7 +179,11 @@ def test_every_rule_says_how_many_words_it_removed(doc):
     (lambda d: materials(d)["points"][0]["stade"].__setitem__("projets", 99), "stade"),
     (lambda d: materials(d)["points"][0].__setitem__("nom", "Autre nom (précision)"), "noms"),
     (lambda d: materials(d)["points"][0]["wikipedia"].__setitem__("licence", "CC0"), "noms"),
-    (lambda d: materials(d)["points"][0].__setitem__("explication", None), "fiches"),
+    (lambda d: materials(d)["points"][0]["explication"].__setitem__("texte", "Une chose (avec une parenthèse)"), "fiches"),
+    (lambda d: materials(d)["points"][0]["explication"].__setitem__("texte", "mot " * 80), "fiches"),
+    (lambda d: materials(d)["points"][0].__setitem__("domaines", ["autre"]), "fiches"),
+    (lambda d: materials(d)["points"][0].__setitem__("annees", {"de": 2010, "valeurs": [1, 2]}), "fiches"),
+    (lambda d: materials(d).__setitem__("calculeLe", None), "remplissage"),
     (lambda d: materials(d)["points"][0]["explication"].__setitem__("licence", ""), "fiches"),
     (lambda d: next(p for p in materials(d)["points"] if p["image"])["image"].__setitem__("page", "file.jpg"), "fiches"),
     (lambda d: materials(d)["points"][0].__setitem__("nom", "Un signe de corruption"), "vocabulaire"),
@@ -286,7 +297,7 @@ def test_a_direct_subclass_with_most_studies_in_common_is_another_name_and_a_pai
 
 
 def test_a_family_is_the_nearest_reviewed_class_and_none_means_no_point():
-    theme = next(t for t in ar.load_themes() if t.filled)
+    theme = mat_theme()
     wd = ar.Wikidata({"Q10": {"en": "x", "fr": None, "up": ["Q287"]}, "Q11": {"en": "y", "fr": None, "up": ["Q10"]}, "Q12": {"en": "z", "fr": None, "up": ["Q22657", "Q181790"]},
                       "Q13": {"en": "w", "fr": None, "up": ["Q5"]}, "Q287": {"en": "wood", "fr": "bois", "up": []}, "Q22657": {"en": "concrete", "fr": None, "up": ["Q181790"]},
                       "Q181790": {"en": "composite", "fr": None, "up": []}, "Q5": {"en": "human", "fr": None, "up": []}})
@@ -301,6 +312,13 @@ def test_a_title_loses_its_disambiguation_and_nothing_else():
     assert ar.wiki_url("Bois lamellé croisé") == "https://fr.wikipedia.org/wiki/Bois_lamell%C3%A9_crois%C3%A9"
 
 
+def test_an_explanation_is_plain_short_and_cut_at_a_word():
+    assert ar.short_text("Le chanvre (Cannabis sativa, [1] prononcé /ʃɑ̃vʁ/) est une plante (annuelle) très cultivée .") == "Le chanvre est une plante très cultivée."
+    long = ("mot " * 100).strip()
+    out = ar.short_text(long)
+    assert len(out) <= ar.EXPLAIN_MAX + 1 and out.endswith("mot…") and ar.short_text("  ") is None and ar.short_text(None) is None
+
+
 def test_the_age_is_the_first_year_at_a_tenth_of_the_present_volume():
     by_year = {2005: 1, 2010: 4, 2015: 30, 2018: 60, 2023: 100, 2024: 100, 2025: 100, 2026: 40}
     assert ar.age_of(by_year, 2025, 300) == 2015  # a tenth of 100 a year is 10: 2010 has 4, 2015 has 30
@@ -310,8 +328,14 @@ def test_the_age_is_the_first_year_at_a_tenth_of_the_present_volume():
 def test_the_themes_file_is_the_only_human_choice_and_names_eight_themes():
     themes = ar.load_themes()
     assert [t.slug for t in themes] == [s for s, _ in inn.DOMAINS]
-    assert [t.slug for t in themes if t.filled] == ["materiaux-et-chimie"]
-    t = next(t for t in themes if t.filled)
+    assert all(t.filled and t.question and len(t.families) >= 5 for t in themes)  # the eight domains are chosen, each with its reviewed families
+    for t in themes:
+        assert not {c for c, _ in t.classes} & set(t.banned)
+        assert {c for _, _, cs in t.families for c in cs} <= {c for c, _ in t.classes}, t.slug  # a family class is also a class that says « a thing »
+        assert all(1 <= len(n.split()) <= 4 for _, n, _ in t.families) and len({f for f, _, _ in t.families}) == len(t.families)
+    sante = next(t for t in themes if t.slug == "sante-et-vivant")
+    assert "Q12136" in sante.banned  # a disease is never an innovation
+    t = mat_theme()
     assert {i for i, _ in t.subfields} == {2215, 2507, 2503, 1107} and dict(t.classes)["Q1408288"] == 1 and dict(t.classes)["Q79529"] == ar.MAX_DEPTH
     assert len(t.families) >= 9 and {fid for fid, _, _ in t.families} >= {"bois", "terre", "beton", "fibres", "bio", "petrole", "composite", "procede", "dechet"}
     assert not {c for c, _ in t.classes} & set(t.banned)
@@ -398,16 +422,16 @@ def _world():
     items = {"Q79529": {"en": "chemical substance", "fr": None, "up": []}, **{c: {"en": c, "fr": None, "up": []} for c in family_class}}
     for i in range(N_WORDS):
         items[f"Q{1000 + i}"] = {"en": f"thing {i:02d}", "fr": None, "up": ["Q79529", family_class[i // 10]]}
-        items[f"card:Q{1000 + i}"] = {"titre": f"Chose {i:02d}" + (" (matière)" if i == 7 else ""), "description": "une chose du thème" if i % 2 else None,
+        items[f"card:Q{1000 + i}"] = {"titre": f"Chose {i:02d}" + (" (matière)" if i == 7 else ""), "description": "une chose étudiée dans le thème des matériaux" if i % 2 else "trop court",
                                        "image": "Une image.jpg" if i == 3 else None}
         if i % 2 == 0:
             items[f"wp:Chose {i:02d}"] = f"La chose {i:02d} est un exemple."
     items["cm:Une image.jpg"] = {"auteur": "Une personne", "licence": "CC BY-SA 4.0", "page": "https://commons.wikimedia.org/wiki/File:Une_image.jpg"}
     wd = ar.Wikidata(items)
     projects = [_project("HORIZON-RIA", f"Study of thing 03 number {n}") for n in range(6)] + [_project("HORIZON-CSA", "Network on thing 03")]
-    theme = next(t for t in ar.load_themes() if t.filled)
+    theme = mat_theme()
     theme = dataclasses.replace(theme, subfields=(), topics=(("T1", "a"), ("T2", "b"), ("T3", "c")), dropped=())
-    return oa, wd, projects, [theme if t.filled else t for t in ar.load_themes()]
+    return oa, wd, projects, [theme if t.slug == "materiaux-et-chimie" else t for t in ar.load_themes()]
 
 
 @pytest.fixture(scope="module")
@@ -416,7 +440,7 @@ def replay():
     with pytest.MonkeyPatch.context() as mp:
         mp.setattr(ar, "PER_FAMILY", 10)  # the real cap is 8: ten words a family keep the 30 words of the world
         body = ar.derive(oa, wd, projects, {"arbre-openalex": "2026-12-28", "arbre-wikidata": "2026-12-28", "arbre-cordis": "2026-12-04"},
-                         TODAY, "2026-12-28T04:41:00Z", themes)
+                         TODAY, "2026-12-28T04:41:00Z", themes, only=ONLY)
     return body, json.loads(body)
 
 
@@ -445,12 +469,64 @@ def test_the_replay_measures_are_the_sources_and_the_ratio_of_shares(replay):
 
 def test_the_replay_explains_names_and_pictures_from_the_cards(replay):
     pts = {x["id"]: x for x in materials(replay[1])["points"]}
-    assert pts["w03"]["explication"] == {"texte": "une chose du thème", "source": "Wikidata", "url": "https://www.wikidata.org/wiki/Q1003", "licence": "CC0"}
+    assert pts["w03"]["explication"] == {"texte": "une chose étudiée dans le thème des matériaux", "source": "Wikidata", "url": "https://www.wikidata.org/wiki/Q1003", "licence": "CC0"}
     assert pts["w04"]["explication"]["source"] == "Wikipédia" and pts["w04"]["explication"]["licence"] == ar.WIKIPEDIA_LICENCE
     assert pts["w04"]["explication"]["texte"] == "La chose 04 est un exemple." and pts["w04"]["explication"]["url"].endswith("/Chose_04")
     assert pts["w03"]["image"] == {"fichier": "Une image.jpg", "auteur": "Une personne", "licence": "CC BY-SA 4.0", "page": "https://commons.wikimedia.org/wiki/File:Une_image.jpg"}
     assert pts["w07"]["nom"] == "Chose 07" and pts["w07"]["wikipedia"]["titre"] == "Chose 07 (matière)"  # the parenthesis goes from the name, not from the address
     assert pts["w05"]["image"] is None
+
+
+def test_the_replay_gives_the_yearly_curve_and_the_domains_of_each_point(replay):
+    p = {x["id"]: x for x in materials(replay[1])["points"]}["w03"]
+    assert p["annees"]["de"] == ar.SERIES_FROM and len(p["annees"]["valeurs"]) == 2025 - 2010 + 1
+    assert p["annees"]["valeurs"][:3] == [0, 10, 20] and p["annees"]["valeurs"][-1] == 150
+    assert p["domaines"] == ["materiaux-et-chimie"] and materials(replay[1])["calculeLe"] == "2026-12-28"
+    assert {t["slug"] for t in replay[1]["themes"] if t["rempli"]} == ONLY
+
+
+def test_a_thing_in_two_domains_lists_both_and_a_theme_not_asked_stays_as_published(replay):
+    oa, wd, projects, themes = _world()
+    before = json.loads(replay[0])["themes"]
+    other = next(t for t in themes if t.slug == "energie")
+    other = dataclasses.replace(other, subfields=(), topics=(("T1", "a"), ("T2", "b"), ("T3", "c")), dropped=())
+    themes = [other if t.slug == "energie" else t for t in themes]
+    kept = {t["slug"]: t for t in before}
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(ar, "PER_FAMILY", 10)
+        body = json.loads(ar.derive(oa, wd, projects, {}, TODAY, "2026-12-29T04:41:00Z", themes, only={"energie"}, previous=kept))
+    mat = {p["id"]: p for p in materials(body)["points"]}
+    assert mat["w03"]["domaines"] == ["materiaux-et-chimie", "energie"]  # same Wikidata item Q1003, same thing
+    assert next(t for t in body["themes"] if t["slug"] == "energie")["rempli"] is True
+    assert {p["id"] for p in materials(body)["points"]} == set(mat) == {p["id"] for p in kept["materiaux-et-chimie"]["points"]}
+
+
+def test_an_incomplete_run_keeps_the_published_theme_and_says_so(replay):
+    _, wd, projects, themes = _world()
+    kept = {t["slug"]: t for t in json.loads(replay[0])["themes"]}
+
+    def broke():
+        gone = ar.OpenAlex({}, object())
+        gone.cost = ar.BUDGET_USD + 1  # the budget is gone: the first call stops the theme
+        return gone
+
+    notes: list[str] = []
+    body = json.loads(ar.derive(broke(), wd, projects, {}, TODAY, "2026-12-29T04:41:00Z", themes, only=ONLY, previous=kept, notes=notes))
+    assert materials(body) == kept["materiaux-et-chimie"] and len(notes) == 1 and notes[0].startswith("materiaux-et-chimie : gardé tel que publié")
+    with pytest.raises(Exception):  # with nothing published to fall back on, the failure is the run's
+        ar.derive(broke(), wd, projects, {}, TODAY, "2026-12-29T04:41:00Z", themes, only=ONLY)
+
+
+def test_a_poorer_run_does_not_replace_the_published_theme(replay):
+    oa, wd, projects, themes = _world()
+    kept = {t["slug"]: t for t in json.loads(replay[0])["themes"]}
+    kept["materiaux-et-chimie"] = json.loads(json.dumps(kept["materiaux-et-chimie"]))
+    kept["materiaux-et-chimie"]["points"] = kept["materiaux-et-chimie"]["points"] * 4  # published: many more points than the run finds
+    notes: list[str] = []
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(ar, "PER_FAMILY", 10)
+        body = json.loads(ar.derive(oa, wd, projects, {}, TODAY, "2026-12-29T04:41:00Z", themes, only=ONLY, previous=kept, notes=notes))
+    assert len(materials(body)["points"]) == 4 * N_WORDS and "passage appauvri" in notes[0]
 
 
 def test_the_replay_stage_counts_the_projects_and_leaves_coordination_apart(replay):
@@ -469,7 +545,7 @@ def test_a_word_with_no_french_article_or_no_family_or_no_class_is_removed_and_c
     wd.calls["Q1008"]["up"] = ["Q79529"]  # a thing in no family
     with pytest.MonkeyPatch.context() as mp:
         mp.setattr(ar, "PER_FAMILY", 10)
-        body = json.loads(ar.derive(oa, wd, projects, {}, TODAY, "2026-12-28T04:41:00Z", themes))
+        body = json.loads(ar.derive(oa, wd, projects, {}, TODAY, "2026-12-28T04:41:00Z", themes, only=ONLY))
     t = materials(body)
     ids = {p["id"] for p in t["points"]}
     assert not ids & {"w05", "w06", "w07", "w08"} and len(ids) == N_WORDS - 4
@@ -479,7 +555,7 @@ def test_a_word_with_no_french_article_or_no_family_or_no_class_is_removed_and_c
 
 def test_each_family_keeps_only_its_most_studied_points():
     oa, wd, projects, themes = _world()
-    body = json.loads(ar.derive(oa, wd, projects, {}, TODAY, "2026-12-28T04:41:00Z", themes))  # the real cap of 8 a family: 24 points
+    body = json.loads(ar.derive(oa, wd, projects, {}, TODAY, "2026-12-28T04:41:00Z", themes, only=ONLY))  # the real cap of 8 a family: 24 points
     t = materials(body)
     assert {f["id"]: len(f["points"]) for f in t["familles"]} == {"bois": 8, "beton": 8, "bio": 8}
     assert next(r for r in t["regles"] if r["id"] == "plafond")["ecartes"] == 6 and "w00" in {p["id"] for p in t["points"]} and "w09" not in {p["id"] for p in t["points"]}
@@ -489,7 +565,7 @@ def test_each_family_keeps_only_its_most_studied_points():
 def test_an_offline_run_leaves_what_it_cannot_count_empty_and_says_so():
     _, wd, projects, themes = _world()
     with pytest.raises(KeyError, match="absente"):  # an empty snapshot and no right to ask: the topics are missing, refused, never guessed
-        ar.derive(ar.OpenAlex({}, None), wd, projects, {}, TODAY, "2026-12-28T04:41:00Z", themes)
+        ar.derive(ar.OpenAlex({}, None), wd, projects, {}, TODAY, "2026-12-28T04:41:00Z", themes, only=ONLY)
 
 
 def test_a_budget_that_is_reached_stops_the_run():

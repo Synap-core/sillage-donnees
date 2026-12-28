@@ -79,12 +79,15 @@ MIN_MOMENTUM_BASE = 15  # fewer studies in the comparison years: no momentum, ne
 MIN_STAGE_PROJECTS = 5  # fewer projects: the stage is null, never guessed
 AGE_SHARE = 0.10  # the age of a point: the first year it reaches this share of its present yearly volume in the theme
 MAX_POINTS = 90
+SERIES_FROM = 2010  # the yearly counts of a point start here, for the small curve of its card
+EXPLAIN_MAX = 200
+EXPLAIN_MIN_WORDS = 5  # a Wikidata description shorter than this says too little
 PER_FAMILY = 8  # the most studied points of each family; with the families of the theme, never more than MAX_POINTS
 FAMILY_DEPTH = 4  # steps up the Wikidata classes to find the family
 MIN_POINTS = 30
 BATCH = 10
 CALL_USD = 0.0001  # what OpenAlex bills a count, a group or a keyword call
-BUDGET_USD = 0.05  # OpenAlex without a key shares a free budget of about 0.10 dollar a day: stop far before
+BUDGET_USD = 0.08  # OpenAlex without a key shares a free budget of about 0.10 dollar a day: stop far before
 WIKIPEDIA_LICENCE = "CC BY-SA 4.0"
 
 RULES = [
@@ -492,6 +495,22 @@ def wiki_url(title: str) -> str:
     return "https://fr.wikipedia.org/wiki/" + quote(title.replace(" ", "_"), safe="_(),'!:")
 
 
+def short_text(text: str | None, limit: int = EXPLAIN_MAX) -> str | None:
+    """An explanation in plain text: no parenthesis (pronunciations, dates), one line, at most `limit` characters, cut at a word."""
+    if not text:
+        return None
+    for _ in range(4):  # nested parentheses
+        text = re.sub(r"\s*\([^()]*\)", "", text)
+    text = re.sub(r"\s*\[[^\]]*\]", "", text)
+    text = re.sub(r"\s+", " ", text).strip().replace(" ,", ",").replace(" .", ".")
+    if not text:
+        return None
+    if len(text) > limit:
+        cut = text[:limit].rsplit(" ", 1)[0].rstrip(",;:")
+        text = cut + "…"
+    return text
+
+
 def clean_title(title: str) -> str:
     """The title of a French article without its disambiguation: `Pisé (construction)` -> `Pisé`."""
     return re.sub(r"\s+\([^)]*\)\s*$", "", title).strip()
@@ -679,7 +698,8 @@ def build_theme(theme: Theme, oa: OpenAlex, wd: Wikidata, projects: list[list], 
     # Cards: names, explanations, images.
     leads = {g[0].id: g for g in groups}
     cards = {i: wd.calls[f"card:{g[0].qid}"] for i, g in leads.items()}
-    wd.extracts({c["titre"] for c in cards.values() if not c["description"]})
+    described = {i: c["description"] for i, c in cards.items() if c["description"] and len(c["description"].split()) >= EXPLAIN_MIN_WORDS}
+    wd.extracts({c["titre"] for i, c in cards.items() if i not in described})
     wd.images({c["image"] for c in cards.values()})
 
     points = []
@@ -692,14 +712,14 @@ def build_theme(theme: Theme, oa: OpenAlex, wd: Wikidata, projects: list[list], 
         n_now, n_before = c_now[lead.id], c_before[lead.id]
         portee = round(c_top[lead.id] / n_now, 3) if c_top[lead.id] is not None and n_now else None
         age = age_of(years_of[lead.id], now[1], n_now) if years_of[lead.id] else None
-        missing = [m_ for m_, v in (("travail", n_now), ("avant", n_before), ("france", c_fr[lead.id]), ("portee", portee), ("age", age)) if v is None]
+        missing = [m_ for m_, v in (("travail", n_now), ("avant", n_before), ("france", c_fr[lead.id]), ("portee", portee), ("age", age), ("annees", years_of[lead.id])) if v is None]
         momentum = None
         if n_now is not None and n_before is not None and n_before >= MIN_MOMENTUM_BASE and theme_before:
             momentum = round((n_now / theme_now) / (n_before / theme_before), 2)
-        if card["description"]:
-            expl = {"texte": card["description"], "source": "Wikidata", "url": f"https://www.wikidata.org/wiki/{lead.qid}", "licence": "CC0"}
+        text = short_text(wd.calls.get(f"wp:{card['titre']}"))
+        if lead.id in described:
+            expl = {"texte": short_text(described[lead.id]), "source": "Wikidata", "url": f"https://www.wikidata.org/wiki/{lead.qid}", "licence": "CC0"}
         else:
-            text = wd.calls.get(f"wp:{card['titre']}")
             expl = {"texte": text, "source": "Wikipédia", "url": wiki_url(card["titre"]), "licence": WIKIPEDIA_LICENCE} if text else None
         img = wd.calls.get(f"cm:{card['image']}") if card["image"] else None
         fam_id = family[lead.id]
@@ -716,6 +736,8 @@ def build_theme(theme: Theme, oa: OpenAlex, wd: Wikidata, projects: list[list], 
             "portee": portee,
             "france": {"etudes": c_fr[lead.id], "part": round(c_fr[lead.id] / n_now, 3) if c_fr[lead.id] is not None and n_now else None},
             "age": age,
+            "annees": {"de": SERIES_FROM, "valeurs": [years_of[lead.id].get(y, 0) for y in range(SERIES_FROM, now[1] + 1)]} if years_of[lead.id] else None,
+            "domaines": [theme.slug],
             "argent": {"euros": stage["euros"], "projets": stage["projets"]},
             "stade": {"valeur": stage["stade"], "idee": stage["idee"], "essai": stage["essai"], "terrain": stage["terrain"],
                       "projets": stage["idee"] + stage["essai"] + stage["terrain"], "ecartes": stage["csa"]},
@@ -766,24 +788,57 @@ def build_theme(theme: Theme, oa: OpenAlex, wd: Wikidata, projects: list[list], 
         "mots": {"candidats": n_words, "choses": n_things, "points": len(points)},
         "regles": funnel_out, "familles": families, "points": points, "liens": shown,
         "prochainAppel": {"points": n_missing, "appels": calls_tomorrow, "coutUsd": round(calls_tomorrow * CALL_USD, 4)} if n_missing else None,
-        "absent": None,
+        "absent": None, "calculeLe": today.isoformat(),
     }
 
 
-def empty_theme(theme: Theme) -> dict:
+def empty_theme(theme: Theme, why: str | None = None) -> dict:
     return {"slug": theme.slug, "titre": theme.title, "question": theme.question, "rempli": False, "sousDomaines": [], "sujets": 0,
             "etudes": None, "mots": {"candidats": 0, "choses": 0, "points": 0}, "regles": [], "familles": [], "points": [], "liens": [],
-            "prochainAppel": None, "absent": "Ce thème n'est pas encore rempli : aucun sous-domaine n'est choisi pour lui."}
+            "prochainAppel": None, "calculeLe": None,
+            "absent": why or ("Ce thème n'est pas encore calculé : un domaine est refait par jour." if theme.filled
+                              else "Ce thème n'est pas encore rempli : aucun sous-domaine n'est choisi pour lui.")}
 
 
 # ─── Page ──────────────────────────────────────────────────────────────────────
 
 def derive(oa: OpenAlex, wd: Wikidata, projects: list[list], stamps: dict, today: dt.date | None = None, generated_at: str | None = None,
-           themes: list[Theme] | None = None) -> bytes:
+           themes: list[Theme] | None = None, only: set[str] | None = None, previous: dict | None = None, notes: list[str] | None = None) -> bytes:
+    """`only`: the slugs of the themes to compute now (default: every filled one). The others are kept as `previous` published them
+    (a dict slug -> theme), or empty. A theme that cannot be finished (budget, source down) keeps its previous version, and `notes` says so:
+    the published file is never made poorer by an incomplete run."""
     today = today or dt.date.today()
     themes = themes or load_themes()
+    previous = previous or {}
+    notes = notes if notes is not None else []
     now, before = windows(today)
-    out = [build_theme(t, oa, wd, projects, today) if t.filled else empty_theme(t) for t in themes]
+    out = []
+    for t in themes:
+        if not t.filled or (only is not None and t.slug not in only):
+            kept = previous.get(t.slug)
+            out.append(kept if kept and kept.get("slug") == t.slug and "calculeLe" in kept and (t.filled or not kept["rempli"]) else empty_theme(t))
+            continue
+        try:
+            built = build_theme(t, oa, wd, projects, today)
+        except (Budget, httpx.HTTPError, KeyError, RuntimeError) as exc:
+            if t.slug not in previous:
+                raise
+            notes.append(f"{t.slug} : gardé tel que publié ({type(exc).__name__} : {str(exc)[:120]})")
+            out.append(previous[t.slug])
+            continue
+        old = previous.get(t.slug)
+        if old and old["rempli"] and len(built["points"]) < 0.7 * len(old["points"]):
+            notes.append(f"{t.slug} : gardé tel que publié ({len(built['points'])} points contre {len(old['points'])} : passage appauvri)")
+            out.append(old)
+            continue
+        out.append(built)
+    where: dict[str, list[str]] = defaultdict(list)  # one Wikidata item is one thing, whatever the domain
+    for t in out:
+        for pt in t["points"]:
+            where[pt["wikidata"]].append(t["slug"])
+    for t in out:
+        for pt in t["points"]:
+            pt["domaines"] = [t["slug"]] + sorted(x for x in where[pt["wikidata"]] if x != t["slug"])
     pts = [p for t in out for p in t["points"]]
     src = load_sources()
     sources = [{"id": sid, "label": label, "publisher": src[sid].publisher, "url": url, "licence": src[sid].licence, "date": stamps.get(sid),
@@ -801,6 +856,7 @@ def derive(oa: OpenAlex, wd: Wikidata, projects: list[list], stamps: dict, today
                        "liens": sum(len(t["liens"]) for t in out), "familles": sum(len(t["familles"]) for t in out),
                        "nomsFrancais": sum(p["nomVerifie"] for p in pts), "aMesurer": sum(p["aMesurer"] for p in pts)},
         "limites": [
+            "Un domaine est refait par jour (le budget gratuit d'OpenAlex est par jour) : `calculeLe` dit la date du dernier calcul de chaque domaine ; un domaine qui n'a pas pu être refait garde sa version publiée.",
             "Un point est un mot-clé que l'on trouve dans des études scientifiques : l'activité de recherche n'est pas l'utilité d'une chose, ni sa réussite.",
             "Les études sont comptées dans la base mondiale OpenAlex, où l'anglais domine : une chose étudiée surtout dans une autre langue est sous-comptée.",
             "Des publications ne disent pas un avancement : un chiffre qui monte dit qu'on en parle plus, pas que la chose marche mieux.",
@@ -837,6 +893,8 @@ def verify(body: bytes, today: dt.date | None = None) -> list[Result]:
         filled = t.rempli
         if filled == bool(t.absent):
             problems["remplissage"].append(t.slug)
+        if filled and not t.calculeLe:
+            problems["remplissage"].append(f"{t.slug} : date de calcul absente")
         if not filled:
             if t.points or t.familles or t.liens or t.prochainAppel:
                 problems["remplissage"].append(f"{t.slug} : points sans thème rempli")
@@ -854,7 +912,7 @@ def verify(body: bytes, today: dt.date | None = None) -> list[Result]:
         if any(lk.a not in ids or lk.b not in ids or lk.a >= lk.b or lk.ensemble < LINK_MIN or lk.rapport < LINK_LIFT for lk in t.liens):
             problems["liens"].append(f"{t.slug} : lien hors des points ou sous le seuil")
         for p in t.points:
-            asked = {"travail": p.travail, "avant": p.avant, "france": p.france.etudes, "portee": p.portee, "age": p.age}
+            asked = {"travail": p.travail, "avant": p.avant, "france": p.france.etudes, "portee": p.portee, "age": p.age, "annees": p.annees}
             gaps = {k for k, v in asked.items() if v is None}
             if set(p.mesuresManquantes) != gaps or p.aMesurer != bool(gaps):
                 problems["mesures"].append(f"{p.id} : mesures manquantes {p.mesuresManquantes} contre {sorted(gaps)}")
@@ -877,8 +935,13 @@ def verify(body: bytes, today: dt.date | None = None) -> list[Result]:
                 problems["stade"].append(f"{p.id} stade={st.valeur} sur {st.projets} projets")
             if not p.nomVerifie or re.search(r"\s\(", p.nom) or not p.wikipedia.url.startswith("https://fr.wikipedia.org/wiki/") or p.wikipedia.licence != WIKIPEDIA_LICENCE:
                 problems["noms"].append(p.id)
-            if p.explication is None or not p.explication.texte or not p.explication.url.startswith("https://") or not p.explication.licence:
-                problems["fiches"].append(f"{p.id} sans explication sourcée")
+            e = p.explication
+            if e is not None and (not e.texte or len(e.texte) > EXPLAIN_MAX + 1 or "(" in e.texte or not e.url.startswith("https://") or not e.licence):
+                problems["fiches"].append(f"{p.id} explication trop longue, avec parenthèse ou sans source")
+            if p.annees is not None and (p.annees.de != SERIES_FROM or len(p.annees.valeurs) != page.fenetres.travail.a - SERIES_FROM + 1 or min(p.annees.valeurs) < 0):
+                problems["fiches"].append(f"{p.id} série par année hors des bornes")
+            if p.domaines[:1] != [t.slug] or len(set(p.domaines)) != len(p.domaines):
+                problems["fiches"].append(f"{p.id} domaines")
             if p.image is not None and not (p.image.fichier and p.image.page.startswith("https://commons.wikimedia.org/")):
                 problems["fiches"].append(f"{p.id} image sans adresse")
             texts += [p.nom, p.explication.texte if p.explication else ""]
@@ -953,16 +1016,43 @@ def fetch_cordis(c: httpx.Client) -> tuple[list[list], str | None]:
 
 # ─── Run ───────────────────────────────────────────────────────────────────────
 
-def run(dest: Path | None = None, offline: bool = False, reuse: bool = False, no_openalex: bool = False, today: dt.date | None = None) -> list[Result]:
-    """Ask the sources (or read the newest snapshot), derive, check, and write only if every check passes."""
+def previous_themes(source: str | None) -> dict[str, dict]:
+    """The themes as last published, by slug: `source` is a file, `store` (the public store of SILLAGE_DATA_URL), or None (the local page, if any)."""
+    import os
+
+    if source == "store" or (source is None and not FILE.exists() and os.environ.get("SILLAGE_DATA_URL")):
+        from . import publish
+
+        base = os.environ.get("SILLAGE_DATA_URL", "").rstrip("/")
+        if not base:
+            raise RuntimeError("SILLAGE_DATA_URL absent : impossible de lire la page publiée")
+        with httpx.Client(timeout=60.0, headers={"User-Agent": AGENT}) as c:
+            live = publish.read_live(c, base)
+            doc = publish.live_json(c, base, live["files"], "arbre.json") if live else None
+    else:
+        path = Path(source) if source else FILE
+        doc = json.loads(path.read_bytes()) if path.exists() else None
+    return {t["slug"]: t for t in (doc or {}).get("themes", [])}
+
+
+def run(dest: Path | None = None, offline: bool = False, reuse: bool = False, no_openalex: bool = False, today: dt.date | None = None,
+        only: list[str] | None = None, previous: str | None = None) -> list[Result]:
+    """Ask the sources (or read the newest snapshot), derive, check, and write only if every check passes.
+    `only`: the themes to compute (the others stay as `previous` published them)."""
     import os
 
     today = today or dt.date.today()
+    notes: list[str] = []
     try:
+        known = {t.slug for t in load_themes()}
+        if only and not set(only) <= known:
+            raise ValueError(f"domaine inconnu : {sorted(set(only) - known)}")
+        old = previous_themes(previous) if (only or previous) else {}
+        kw = {"only": set(only) if only else None, "previous": old, "notes": notes}
         if offline:
             a, w, projects, stamps, fetched = load(newest())
             oa, wd = OpenAlex(a), Wikidata(w)
-            body = derive(oa, wd, projects, stamps, today, generated_at=fetched)
+            body = derive(oa, wd, projects, stamps, today, generated_at=fetched, **kw)
         else:
             warm = load(newest(), partial_ok=True) if reuse and SNAP.exists() and any(SNAP.iterdir()) else None
             with httpx.Client(timeout=httpx.Timeout(120.0, connect=30.0), headers={"User-Agent": AGENT}, follow_redirects=True) as c:
@@ -981,7 +1071,7 @@ def run(dest: Path | None = None, offline: bool = False, reuse: bool = False, no
 
                 oa.autosave = wd.autosave = keep
                 try:
-                    body = derive(oa, wd, projects, stamps, today)
+                    body = derive(oa, wd, projects, stamps, today, **kw)
                 except BaseException:
                     save(oa, wd, projects, stamps, today.isoformat(), complete=False)  # what was asked is kept: --reuse goes on from there
                     raise
@@ -990,6 +1080,8 @@ def run(dest: Path | None = None, offline: bool = False, reuse: bool = False, no
     except (OSError, ValueError, KeyError, RuntimeError, httpx.HTTPError, zipfile.BadZipFile) as exc:
         return [("arbre:lecture", False, f"{type(exc).__name__} : {str(exc)[:300]}")]
     results = verify(body, today)
+    for note in notes:
+        print(f"  NOTE {note}", flush=True)
     if all(ok for _, ok, _ in results):
         path = dest or FILE
         path.parent.mkdir(parents=True, exist_ok=True)

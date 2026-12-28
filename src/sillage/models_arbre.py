@@ -1,11 +1,11 @@
-"""Pydantic mirror of contract/arbre.ts (ARBRE_VERSION 2). `X | None` fields are written as null."""
+"""Pydantic mirror of contract/arbre.ts (ARBRE_VERSION 3). `X | None` fields are written as null."""
 
 from __future__ import annotations
 
 from .models import IsoDay, Model
 from .models_pages import Stamp
 
-ARBRE_VERSION = 2
+ARBRE_VERSION = 3
 
 
 class ArbreWindow(Model):
@@ -100,6 +100,11 @@ class ArbreStage(Model):
     ecartes: int
 
 
+class ArbreSeries(Model):
+    de: int
+    valeurs: list[int]
+
+
 class ArbrePoint(Model):
     id: str
     nom: str
@@ -118,6 +123,8 @@ class ArbrePoint(Model):
     portee: float | None
     france: ArbreFrance
     age: int | None
+    annees: ArbreSeries | None
+    domaines: list[str]
     argent: ArbreMoney
     stade: ArbreStage
     aMesurer: bool
@@ -151,6 +158,7 @@ class ArbreTheme(Model):
     points: list[ArbrePoint]
     liens: list[ArbreLink]
     prochainAppel: ArbreNextCall | None
+    calculeLe: str | None
     absent: str | None
 
 

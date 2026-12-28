@@ -1,5 +1,5 @@
 /**
- * Sillage innovation-tree contract, v2 (2026-12-28): `arbre.json`, « l'arbre d'innovation qui pousse tout seul »
+ * Sillage innovation-tree contract, v3 (2026-12-29): `arbre.json`, « l'arbre d'innovation qui pousse tout seul »
  * (part Innovation), refait chaque semaine à partir de données ouvertes, sans but choisi par nous et sans IA.
  *
  * Written by the collectors (`sillage arbre`, src/sillage/arbre.py); the site copies the types verbatim. Change both sides
@@ -17,8 +17,8 @@
  *   not a point. Duplicates are merged: `aussiAppele` keeps the other names, and the measures of a merged point are those of its most
  *   studied word.
  * - `nom` is the title of the French article without its parenthesis (`nomVerifie` is true: it is the name people use); `nomAnglais` is
- *   the OpenAlex keyword. `explication` is the French description of the Wikidata item (CC0) or, without one, the first sentence of the
- *   article (CC BY-SA 4.0, with its address); `wikipedia` is the article. `image` is the free image of the item (property P18): the
+ *   the OpenAlex keyword. `explication` is the French description of the Wikidata item (CC0) when it has five words or more, else the first sentence of the
+ *   article (CC BY-SA 4.0, with its address), both without parenthesis and cut at 200 characters; null when neither exists; `wikipedia` is the article. `image` is the free image of the item (property P18): the
  *   Commons file name, its author and licence as Commons gives them, and the address of its page; it is never downloaded.
  * - Measures are kept apart, never one score. A measure that was not counted is `null` and the point has `aMesurer: true` with the list
  *   in `mesuresManquantes`; nothing is guessed, and `themes[].prochainAppel` says how many OpenAlex calls (and dollars) would fill them.
@@ -43,7 +43,7 @@
  * - `limites` are written by hand, once, in plain French. Sillage does not judge, rank or forecast.
  */
 
-export const ARBRE_VERSION = 2;
+export const ARBRE_VERSION = 3;
 
 export interface ArbreWindow {
   /** First and last year (included). */
@@ -157,6 +157,13 @@ export interface ArbreStage {
   ecartes: number;
 }
 
+export interface ArbreSeries {
+  /** First year of `valeurs` (2010). */
+  de: number;
+  /** Studies of the theme that carry the point, one count per year up to the last full year: the small curve of its card. */
+  valeurs: number[];
+}
+
 export interface ArbrePoint {
   /** The OpenAlex keyword (the most studied of the merged words). */
   id: string;
@@ -177,10 +184,13 @@ export interface ArbrePoint {
   portee: number | null;
   france: ArbreFrance;
   age: number | null;
+  annees: ArbreSeries | null;
+  /** The domains (theme slugs) where this thing is a point: the same Wikidata item is the same thing. The point's own theme comes first. */
+  domaines: string[];
   argent: ArbreMoney;
   stade: ArbreStage;
   aMesurer: boolean;
-  /** Among travail, avant, france, portee, age. */
+  /** Among travail, avant, france, portee, age, annees. */
   mesuresManquantes: string[];
 }
 
@@ -213,6 +223,8 @@ export interface ArbreTheme {
   points: ArbrePoint[];
   liens: ArbreLink[];
   prochainAppel: ArbreNextCall | null;
+  /** Day this theme was last computed; one theme is redone a day. Null for a theme not computed yet. */
+  calculeLe: string | null;
   /** « Ce thème n'est pas encore rempli… » when `rempli` is false, else null. */
   absent: string | null;
 }

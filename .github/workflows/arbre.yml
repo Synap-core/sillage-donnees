@@ -1,17 +1,22 @@
-# The innovation tree that grows by itself, every week: OpenAlex, Wikidata and CORDIS answers -> rules -> checks -> the public store,
-# in its own group. No pod write, no AI. The only human choice is curated/arbre-themes.yaml.
-# The run fails, and GitHub mails the owner, when a source does not answer, the OpenAlex budget (0.05 dollar) is reached,
-# a check fails or the publication would lose data. A pull request that touches these files does everything but publish (no secret).
+# The innovation tree that grows by itself: ONE domain a day (two on Sundays), because the free OpenAlex budget is per address and per day.
+# OpenAlex, Wikidata, Wikipedia and CORDIS answers -> rules -> checks -> the public store, in its own group. No pod write, no AI.
+# The domains not redone today stay exactly as published (`--previous store`). A domain that cannot be finished (OpenAlex budget of 0.08 dollar
+# reached, a source down) keeps its published version and the log says so (NOTE lines): a run never makes the published file poorer.
+# The only human choice is curated/arbre-themes.yaml. A pull request that touches these files checks that file and publishes nothing.
 name: arbre
 on:
   schedule:
-    - cron: "41 4 * * 1"
+    - cron: "41 4 * * *"
   pull_request:
     paths: [".github/workflows/arbre.yml", "src/sillage/arbre.py", "src/sillage/models_arbre.py", "contract/arbre.ts", "curated/arbre-themes.yaml", "tests/fixtures/arbre/**", "pyproject.toml", "uv.lock"]
   workflow_dispatch:
     inputs:
+      domaine:
+        description: "Domain to redo (slug, or several separated by spaces). Empty: the domain of the day"
+        type: string
+        default: ""
       dry_run:
-        description: "Collect, derive and check, but publish nothing"
+        description: "Collect, derive and check, but publish nothing (the result is in the artifact)"
         type: boolean
         default: true
 permissions:
@@ -24,20 +29,56 @@ concurrency:
 jobs:
   refresh:
     runs-on: ubuntu-latest
-    timeout-minutes: 25   # not yet measured on the runner: the Wikidata classes are the longest (about 1 s per 50 items, with pauses)
+    timeout-minutes: 25   # not yet measured on the runner: Wikidata is the longest part for a new domain (about 1 s per 50 items, with pauses)
     environment: ${{ github.event_name == 'pull_request' && 'verification' || 'publication' }}   # only `publication` holds the store's secret
     env:
       DRY_RUN: ${{ github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.dry_run) }}
+      SILLAGE_DATA_URL: ${{ vars.SILLAGE_DATA_URL }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with: { persist-credentials: false }
       - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
         with: { enable-cache: true, cache-dependency-glob: uv.lock }
-      - run: uv run --no-dev sillage arbre
+      - name: Check the themes file (pull request)
+        if: github.event_name == 'pull_request'
+        run: uv run --no-dev python -c "from sillage.arbre import load_themes; t = load_themes(); assert len(t) == 8 and all(x.filled for x in t); print(len(t), 'themes')"
+      - name: Choose the domain(s) of the day
+        if: github.event_name != 'pull_request'
+        id: pick
+        env:
+          ASKED: ${{ github.event_name == 'workflow_dispatch' && inputs.domaine || '' }}
+        run: |
+          # One domain a day, in this order; Sunday (7) takes the last two. Domains are slugs of curated/arbre-themes.yaml.
+          order=(materiaux-et-chimie energie sante-et-vivant alimentation-et-agriculture habitat-et-construction mobilite-et-espace eau-climat-et-ressources calcul-et-intelligence-artificielle)
+          day=$(date -u +%u)
+          if [ -n "$ASKED" ]; then picked="$ASKED"
+          elif [ "$day" = "7" ]; then picked="${order[6]} ${order[7]}"
+          else picked="${order[$((day-1))]}"
+          fi
+          echo "domains=$picked" >> "$GITHUB_OUTPUT"
+          echo "Domain(s): $picked"
+      - name: Redo the domain(s), keep the others as published
+        if: github.event_name != 'pull_request'
+        env:
+          DOMAINS: ${{ steps.pick.outputs.domains }}
+        run: |
+          flags=(--previous store)
+          for d in $DOMAINS; do flags+=(--theme "$d"); done
+          uv run --no-dev sillage arbre "${flags[@]}" | tee arbre.log
+      - name: Keep the result for reading
+        if: always() && github.event_name != 'pull_request'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: arbre-${{ github.run_id }}
+          path: |
+            out/pages/arbre.json
+            arbre.log
+          if-no-files-found: warn
+          retention-days: 14
       - name: Publish to the public store
+        if: github.event_name != 'pull_request'
         env:
           BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}
-          SILLAGE_DATA_URL: ${{ vars.SILLAGE_DATA_URL }}
         run: |
           flags=(--only arbre)
           if [ "$DRY_RUN" = "true" ]; then flags+=(--dry-run); fi
