@@ -1,5 +1,5 @@
 /**
- * Sillage innovation-tree contract, v1 (2026-12-28): `arbre.json`, « l'arbre d'innovation qui pousse tout seul »
+ * Sillage innovation-tree contract, v2 (2026-12-28): `arbre.json`, « l'arbre d'innovation qui pousse tout seul »
  * (part Innovation), refait chaque semaine à partir de données ouvertes, sans but choisi par nous et sans IA.
  *
  * Written by the collectors (`sillage arbre`, src/sillage/arbre.py); the site copies the types verbatim. Change both sides
@@ -7,40 +7,43 @@
  * drift). Published in its own group, `arbre`, under 1.5 MB.
  *
  * Conventions
- * - The only human choice is curated/arbre-themes.yaml: which OpenAlex sub-fields a theme covers (and a few Wikidata classes).
- *   `themes` always lists the eight themes of the Innovation tree, in the order of that file; a theme with no sub-field has
- *   `rempli: false`, `absent` says so, and it has no point.
- * - A theme is a tree: `familles` (groups of points), each with its `points` (ids). A point is one real thing (a material, a
- *   technique, a process): an OpenAlex keyword that passed the rules in `regles`, each with the number of words it removed
- *   and a few examples. Duplicates are merged: `aussiAppele` keeps the other names, and the measures of a merged point are
- *   those of its most studied word (the studies of the other names are not added). Among the things left, the points are the
- *   most studied ones and the ones most proper to the theme (rule `selection`), so a niche thing is not drowned by the big ones.
- * - `nom` is the French label of the Wikidata item (CC0), `nomVerifie: true`. Without a French label `nom` is the English
- *   name, `nomVerifie: false`, to be read by a person.
- * - Measures are kept apart, never one score:
- *   `travail` = studies of the theme that carry the point, in the last three full years (`fenetres.travail`);
- *   `avant` = the same three years five years earlier (`fenetres.avant`);
- *   `elan` = (share of the theme's studies now) / (share five years earlier), so a field that grows with all science is not
- *   counted as moving; null when `avant` is under 15 studies (a ratio of small numbers says nothing);
+ * - The only human choice is curated/arbre-themes.yaml: which OpenAlex sub-fields a theme covers, a few Wikidata classes that say
+ *   « this is a thing of the theme », and the short reviewed list of classes that make the families. `themes` always lists the eight
+ *   themes of the Innovation tree, in the order of that file; a theme with no sub-field has `rempli: false`, `absent` says so, and it
+ *   has no point.
+ * - A theme is a tree: `familles` (groups of points, named in plain French from Wikidata classes), each with its `points` (ids). A point
+ *   is one real thing (a material, a technique, a process): an OpenAlex keyword that passed the rules in `regles`, each with the number
+ *   of words it removed and a few examples. The key rule: its Wikidata item must have an article in the French Wikipedia, else it is
+ *   not a point. Duplicates are merged: `aussiAppele` keeps the other names, and the measures of a merged point are those of its most
+ *   studied word.
+ * - `nom` is the title of the French article without its parenthesis (`nomVerifie` is true: it is the name people use); `nomAnglais` is
+ *   the OpenAlex keyword. `explication` is the French description of the Wikidata item (CC0) or, without one, the first sentence of the
+ *   article (CC BY-SA 4.0, with its address); `wikipedia` is the article. `image` is the free image of the item (property P18): the
+ *   Commons file name, its author and licence as Commons gives them, and the address of its page; it is never downloaded.
+ * - Measures are kept apart, never one score. A measure that was not counted is `null` and the point has `aMesurer: true` with the list
+ *   in `mesuresManquantes`; nothing is guessed, and `themes[].prochainAppel` says how many OpenAlex calls (and dollars) would fill them.
+ *   `travailPlancher` = studies of the theme that carry the point in the last three full years, counted topic by topic: a sure minimum
+ *   that every point has (at least 100);
+ *   `travail` = the exact count of the same, `avant` = the same three years five years earlier (`fenetres`);
+ *   `elan` = (share of the theme's studies now) / (share five years earlier), so a field that grows with all science is not counted
+ *   as moving; null when `avant` is under 15 studies or a count is missing;
  *   `portee` = share of the point's studies among the 10 % most cited (0.1 is the average of science);
  *   `france` = studies with at least one author in France, and their share;
+ *   `age` = the first year the point reaches 10 % of its present yearly volume in the theme (the mean of the last three full years):
+ *   every point can have one, unlike the stage;
  *   `argent` = euros (ecMaxContribution) and number of the Horizon Europe projects whose title or objective holds the word;
  *   `stade` = the stage of those projects from their funding scheme: `idee` (ERC, MSCA), `essai` (RIA, proof of concept,
  *   pathfinder), `terrain` (IA, EIC Accelerator, PCP); `valeur` is the median stage, null under 5 staged projects, never guessed;
- *   coordination actions are not staged (`ecartes`). A project is attached to a point when a name of the point is in its
- *   title, or in its objective (once for a name of several words, three times for a name of one word, which may be an everyday
- *   word: « concrete »). Counting projects, ERC and MSCA fellowships are many: the stage says where the projects are, not where
- *   the money is.
+ *   coordination actions are not staged (`ecartes`). A project is attached to a point when a name of the point is in its title, or in
+ *   its objective (once for a name of several words, three times for a name of one word). Counting projects, ERC and MSCA fellowships
+ *   are many: the stage says where the projects are, not where the money is.
  * - The current year is incomplete and is never compared.
- * - `liens` join two points studied together much more often than chance (`rapport` = joint studies / expected joint studies,
- *   at least `ensemble` = 10 studies), the six strongest of each point. `a` < `b` in the alphabet.
- * - `familles` are made by the links (greedy modularity, no parameter); a point that no link joins is filed by its OpenAlex topic
- *   when at least three share it, else goes to « Points isolés ». `essaiFamilles` compares that with making families by topic alone
- *   and says which was kept. A family is named after its most studied point.
+ * - `liens` join two points studied together much more often than chance (`rapport` = joint studies / expected joint studies, at least
+ *   `ensemble` = 10 studies), the six strongest of each point; only points whose neighbours were counted can have links. `a` < `b`.
  * - `limites` are written by hand, once, in plain French. Sillage does not judge, rank or forecast.
  */
 
-export const ARBRE_VERSION = 1;
+export const ARBRE_VERSION = 2;
 
 export interface ArbreWindow {
   /** First and last year (included). */
@@ -100,15 +103,40 @@ export interface ArbreRule {
 
 export interface ArbreFamily {
   id: string;
+  /** Plain French, from a reviewed Wikidata class of the theme. */
   nom: string;
-  nomVerifie: boolean;
-  /** The most studied point of the family, null for the family of isolated points. */
+  /** The most studied point of the family. */
   tete: string | null;
   points: string[];
 }
 
+export interface ArbreWikipedia {
+  /** Title of the French article, with its parenthesis if it has one. */
+  titre: string;
+  url: string;
+  /** `CC BY-SA 4.0`. */
+  licence: string;
+}
+
+export interface ArbreExplanation {
+  texte: string;
+  /** `Wikidata` or `Wikipédia`. */
+  source: string;
+  url: string;
+  licence: string;
+}
+
+export interface ArbreImage {
+  /** Commons file name. */
+  fichier: string;
+  auteur: string | null;
+  licence: string | null;
+  /** Address of the file's page on Commons. */
+  page: string;
+}
+
 export interface ArbreFrance {
-  etudes: number;
+  etudes: number | null;
   part: number | null;
 }
 
@@ -136,16 +164,24 @@ export interface ArbrePoint {
   nomVerifie: boolean;
   nomAnglais: string;
   aussiAppele: string[];
-  /** Wikidata item (Q…), null when OpenAlex gives none. */
+  /** Wikidata item (Q…). */
   wikidata: string | null;
+  wikipedia: ArbreWikipedia;
+  explication: ArbreExplanation | null;
+  image: ArbreImage | null;
   famille: string;
-  travail: number;
-  avant: number;
+  travailPlancher: number;
+  travail: number | null;
+  avant: number | null;
   elan: number | null;
   portee: number | null;
   france: ArbreFrance;
+  age: number | null;
   argent: ArbreMoney;
   stade: ArbreStage;
+  aMesurer: boolean;
+  /** Among travail, avant, france, portee, age. */
+  mesuresManquantes: string[];
 }
 
 export interface ArbreLink {
@@ -155,22 +191,11 @@ export interface ArbreLink {
   rapport: number;
 }
 
-export interface ArbreFamilyScore {
-  /** Families of at least 3 points. */
-  familles: number;
-  /** Points left in families too small. */
-  petites: number;
-  plusGrande: number;
-  partDesPointsEnFamille: number;
-  /** Share of the joint studies that fall inside a family. */
-  partDesLiensDedans: number;
-}
-
-export interface ArbreFamilyTest {
-  /** `liens` or `sujets`. */
-  gardee: string;
-  liens: ArbreFamilyScore;
-  sujets: ArbreFamilyScore;
+export interface ArbreNextCall {
+  /** Points with a measure to count, the OpenAlex calls that would count them, and their cost. */
+  points: number;
+  appels: number;
+  coutUsd: number;
 }
 
 export interface ArbreTheme {
@@ -187,7 +212,7 @@ export interface ArbreTheme {
   familles: ArbreFamily[];
   points: ArbrePoint[];
   liens: ArbreLink[];
-  essaiFamilles: ArbreFamilyTest | null;
+  prochainAppel: ArbreNextCall | null;
   /** « Ce thème n'est pas encore rempli… » when `rempli` is false, else null. */
   absent: string | null;
 }
@@ -199,6 +224,7 @@ export interface ArbreCoverage {
   liens: number;
   familles: number;
   nomsFrancais: number;
+  aMesurer: number;
 }
 
 export interface ArbreFile {

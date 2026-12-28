@@ -1,11 +1,11 @@
-"""Pydantic mirror of contract/arbre.ts (ARBRE_VERSION 1). `X | None` fields are written as null."""
+"""Pydantic mirror of contract/arbre.ts (ARBRE_VERSION 2). `X | None` fields are written as null."""
 
 from __future__ import annotations
 
 from .models import IsoDay, Model
 from .models_pages import Stamp
 
-ARBRE_VERSION = 1
+ARBRE_VERSION = 2
 
 
 class ArbreWindow(Model):
@@ -57,13 +57,32 @@ class ArbreRule(Model):
 class ArbreFamily(Model):
     id: str
     nom: str
-    nomVerifie: bool
     tete: str | None
     points: list[str]
 
 
+class ArbreWikipedia(Model):
+    titre: str
+    url: str
+    licence: str
+
+
+class ArbreExplanation(Model):
+    texte: str
+    source: str
+    url: str
+    licence: str
+
+
+class ArbreImage(Model):
+    fichier: str
+    auteur: str | None
+    licence: str | None
+    page: str
+
+
 class ArbreFrance(Model):
-    etudes: int
+    etudes: int | None
     part: float | None
 
 
@@ -88,14 +107,21 @@ class ArbrePoint(Model):
     nomAnglais: str
     aussiAppele: list[str]
     wikidata: str | None
+    wikipedia: ArbreWikipedia
+    explication: ArbreExplanation | None
+    image: ArbreImage | None
     famille: str
-    travail: int
-    avant: int
+    travailPlancher: int
+    travail: int | None
+    avant: int | None
     elan: float | None
     portee: float | None
     france: ArbreFrance
+    age: int | None
     argent: ArbreMoney
     stade: ArbreStage
+    aMesurer: bool
+    mesuresManquantes: list[str]
 
 
 class ArbreLink(Model):
@@ -105,18 +131,10 @@ class ArbreLink(Model):
     rapport: float
 
 
-class ArbreFamilyScore(Model):
-    familles: int
-    petites: int
-    plusGrande: int
-    partDesPointsEnFamille: float
-    partDesLiensDedans: float
-
-
-class ArbreFamilyTest(Model):
-    gardee: str
-    liens: ArbreFamilyScore
-    sujets: ArbreFamilyScore
+class ArbreNextCall(Model):
+    points: int
+    appels: int
+    coutUsd: float
 
 
 class ArbreTheme(Model):
@@ -132,7 +150,7 @@ class ArbreTheme(Model):
     familles: list[ArbreFamily]
     points: list[ArbrePoint]
     liens: list[ArbreLink]
-    essaiFamilles: ArbreFamilyTest | None
+    prochainAppel: ArbreNextCall | None
     absent: str | None
 
 
@@ -143,6 +161,7 @@ class ArbreCoverage(Model):
     liens: int
     familles: int
     nomsFrancais: int
+    aMesurer: int
 
 
 class ArbreFile(Model):
