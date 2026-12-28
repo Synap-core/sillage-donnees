@@ -34,7 +34,7 @@ uv run pytest                  # tests unitaires (fixtures) + rapprochements sur
 `uv run sillage pages [--only radar|medias]` écrit `out/pages/radar.json` et `medias.json`, au format
 `contract/pages.ts` (version propre, miroir `models_pages.py`), à partir des derniers instantanés et de `data/medias` :
 rien n'est téléchargé. Radar : `bordeaux-*-deliberations`, `rne-*`, `biens-personnes-morales`. Médias : `data/medias`
-(`sillage medias-flux`), `mdiplo-medias-francais` et les `factcheck-*` (`sillage medias-reperes`). Une page dont un
+(`sillage medias-flux`), `mdiplo-medias-francais` (`sillage medias-reperes`). Les rubriques de vérification du Monde, de Libération et de franceinfo ne sont plus lues (leurs sites réservent la lecture automatique) : `medias.json` n'a plus de champ `factChecks`. Une page dont un
 contrôle échoue n'est pas écrite. Aucune personne physique n'est nommée par Sillage (`personnes.py` : civilités, élus
 connus, prénom suivi d'un nom ; un nom seul ou un prénom rare passent) ; les titres de presse cités, eux, en nomment.
 
@@ -224,7 +224,7 @@ indicateur dans l'API (`pytest -m real`, une requête à la fois). Lancé deux f
 
 `sillage medias-flux`, then the Médias page and the daily counts go to the public store. Articles are not published: each
 run keeps its run log (feed addresses, counts, errors; no title) as the artifact `medias-flux-<day>-<attempt>` for 14 days.
-`sillage medias-reperes` (ownership, fact-checks) is not run here: its output names people and is read by a private tool.
+`sillage medias-reperes` (ownership; the fact-check feeds are no longer read) is not run here: its output names people and is read by a private tool.
 
 **Which outlets are read.** `access` in `src/sillage/medias/panel.yaml` is the only rule, with its reason and the day it
 was checked by hand: only `ouvert` is read, kept, counted or published (`flux.is_open`; tests hold it). Checked on
@@ -238,6 +238,11 @@ After a change of `access` is merged, run once `gh workflow run medias.yml -f dr
 `dry_run=false`, it only tries). `--retrait` compares with the published files reduced to the open outlets: what those
 had may still not be lost, and the flag has no effect once the reduced files are out. Until then the daily run stops in
 error for these two files and the site keeps the old ones.
+
+**Retired fact-check lists: the same single exception.** The published `medias.json` still carries `factChecks` (79 titles
+of three newsrooms). The new file has none, which the loss rules would refuse (`factChecks.total`). The same `--retrait`
+run leaves that field out of the comparison, once: the open outlets stay protected, and a later run that loses articles
+is refused again. Merge and publish the site first (it accepts both shapes), then run the withdrawal once.
 
 State between runs is in the Actions cache: `medias-articles-*` (`data/medias`: article metadata, ETags). If it is evicted,
 articles that have left their feeds are gone, and the outlet pages rebuild over the following days.

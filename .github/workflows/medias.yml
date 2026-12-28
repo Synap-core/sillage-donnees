@@ -1,7 +1,7 @@
 # Sillage Médias, every day: the feeds of the OPEN outlets (panel.yaml, `access: ouvert`; metadata only) -> checks -> the Médias page and the
 # daily counts of articles in the public store. Runs without anyone's computer, and without a PR.
 # Public repository: this workflow reads and publishes public tables only. It writes nothing to any pod and keeps no file that names a person
-# (ownership of the outlets and fact-checks are made by the private repository that writes to the pod, from this public code).
+# (ownership of the outlets is made by the private repository that writes to the pod, from this public code).
 # Topics are not computed while fewer than sujets.MIN_PANEL outlets are open. If that changes, bring back `--group embed` and `sillage medias-modele`: the run fails loudly without them.
 # The run fails, and GitHub mails the owner, when a check fails or no feed can be read. A single dead feed is a warning.
 # The daily counts (per day, outlet and category: no title, no address) are kept in the public store, not only in the cache below,
@@ -20,7 +20,7 @@ on:
         type: boolean
         default: true
       retrait:
-        description: "Once, after outlets are withdrawn from the panel: take them out of the published files (no effect afterwards)"
+        description: "Once, after outlets are withdrawn from the panel or the fact-check lists retired: take them out of the published files (no effect afterwards)"
         type: boolean
         default: false
 permissions:
@@ -84,7 +84,7 @@ jobs:
           BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}
           SILLAGE_DATA_URL: ${{ vars.SILLAGE_DATA_URL }}
         run: |
-          # The owners' list (only to refuse a page that would name one) and the published fact-checks: read on this machine, never
+          # The owners' list (only to refuse a page that would name one): read on this machine, never
           # uploaded nor printed. The file that names people is not made here. A list that cannot be read stops the page.
           uv run --no-dev python -c "import sys; from sillage.medias import reperes; r = reperes.collect(); [print('OK  ' if ok else 'FAIL', i) for i, ok, _ in r]; sys.exit(0 if all(ok for _, ok, _ in r) else 1)"
           uv run --no-dev sillage pages --only medias

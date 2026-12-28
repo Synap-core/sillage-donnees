@@ -54,6 +54,8 @@ PAGE_COUNTS = {"radar": [("decisions.total", MAX_ROW_LOSS), ("holdings.premises"
                # a run with fewer ballots than the published one is a half-read source: no loss accepted
                "votes": [("ballots.total", 0.0)],
                "medias": [("spread.articles", 0.5), ("panel.coverage.known", 0.2), ("ownership.outlets", MAX_ROW_LOSS),
+                          # The fact-check lists are no longer read. A published file that still has them may lose them only once,
+                          # with --retrait (see WITHDRAWALS); once it has none, this line compares nothing.
                           ("factChecks.total", 0.5)],
                # every commune, every year: the source only adds years, a few communes merge each January
                "communes": [("coverage.communes", 0.01), ("coverage.values", 0.01)],
@@ -347,7 +349,7 @@ def lost_counts(group: str, live: dict, local: dict) -> list[str]:
 
 # ─── Publish ───────────────────────────────────────────────────────────────────
 
-# The one accepted drop: outlets withdrawn from the Médias panel (--retrait). The live file is first reduced to the open
+# The one accepted drop: outlets withdrawn from the Médias panel, and the retired fact-check lists (--retrait). The live file is first reduced to the open
 # outlets, then the loss rules above apply to it unchanged: what the open outlets had may still not be lost.
 WITHDRAWALS = {"medias": pages.without_withdrawn, "medias-historique": medias_historique.without_withdrawn}
 
