@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import copy
 
+import pytest
+
 from sillage import financeurs
 
 F = {"name": "ARC", "country": "AU", "type": "public", "url": "https://example.test/p", "quote": "supported by the ARC"}
@@ -55,6 +57,7 @@ def test_summary_counts():
     assert (s["found"], s["non_trouve"], s["with_public_funder"]) == (1, 1, 1)
 
 
+@pytest.mark.skipif(not financeurs.FILE.exists(), reason="the reviewed file is kept outside this repository")
 def test_committed_file_is_sound():
     problems, counts = financeurs.run()
     assert problems == [] and counts["advances"] == 34

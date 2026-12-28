@@ -376,17 +376,19 @@ def combined_chain(siren: str, cache: dict, entities: dict[str, Entity], by_chil
             edge = direct[0] if direct else None
         if edge:
             p = entities.get(edge.parent)
-            out.append({"source": "gleif", "relation": "consolidee-par", "level": level, "siren": p.siren if p and p.country == "FR" else None,
-                        "lei": edge.parent, "name": _public_name(p), "country": p.country if p else None, "quality": None})
             nxt = p.siren if p and p.country == "FR" else None
+            if nxt in seen:  # it points back to a company already in the chain: cut before repeating it
+                break
+            out.append({"source": "gleif", "relation": "consolidee-par", "level": level, "siren": nxt,
+                        "lei": edge.parent, "name": _public_name(p), "country": p.country if p else None, "quality": None})
         else:
             link = next((x for x in dg.leaders(cur, cache) if x["role"] == "dirige"), None)
-            if not link:
+            if not link or link["siren"] in seen:
                 break
             out.append({"source": "annuaire", "relation": "dirigee-par", "level": level, "siren": link["siren"], "lei": None, "name": link["name"],
                         "country": "FR", "quality": link["quality"]})
             nxt = link["siren"]
-        if not nxt or nxt in seen:
+        if not nxt:
             break
         seen.add(nxt)
         cur = nxt
