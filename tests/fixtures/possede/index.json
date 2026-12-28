@@ -1,0 +1,26 @@
+{
+ "fetchedAt": "2026-12-28T15:34:02Z",
+ "items": {
+  "es-bilans": {
+   "file": "es-bilans.json",
+   "url": "https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/nasa_10_f_bs?format=JSON&lang=EN&geo=FR&unit=MIO_EUR&co_nco=NCO&sinceTimePeriod=2015&sector=S1&sector=S11&sector=S12&sector=S13&sector=S14_S15&sector=S2&sector=S121_S122_S123&sector=S124&sector=S125_S126_S127&sector=S128_S129&na_item=F5&na_item=F511&na_item=F512&na_item=F519&na_item=F52",
+   "date": "2026-11-27",
+   "sha256": "6661f5d8f5920c8afdc9e92a2b14a84c9edd9b200aabd33d1af10f98b0554200",
+   "bytes": 20726
+  },
+  "es-dividendes": {
+   "file": "es-dividendes.json",
+   "url": "https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/nasa_10_nf_tr?format=JSON&lang=EN&geo=FR&unit=CP_MEUR&na_item=D42&direct=PAID&direct=RECV&sinceTimePeriod=2015&sector=S1&sector=S11&sector=S12&sector=S13&sector=S14&sector=S2",
+   "date": "2026-11-16",
+   "sha256": "c326fd4e7c9057838f26f8ef53c3006fa56361880d94361da83171572a344890",
+   "bytes": 5377
+  },
+  "es-controle": {
+   "file": "es-controle.json",
+   "url": "https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/fats_ctrl?format=JSON&lang=EN&geo=FR&indic_sbs=ENT_NR&indic_sbs=EMP_NR&indic_sbs=AV_MEUR&indic_sbs=NETTUR_MEUR",
+   "date": "2026-12-18",
+   "sha256": "523222a2b71d689ada6cf879bb5ed0dce4970639be087a7b383e8af07114e99e",
+   "bytes": 56469
+  }
+ }
+}

@@ -1,0 +1,57 @@
+# On the pod's server, beside it, never in it: its own project and network, no access to the pod, a memory ceiling the
+# pod cannot be pushed over by (the server has no swap). Measured on the real file: 396 MB at most with these settings
+# for the contracts alone; the data house adds 130 to 180 MB measured in a bare process (to be measured in this container).
+# Nothing is published: only the server itself reaches it, until an address is decided. The reverse proxy then in front must
+# append the visitor's address to X-Forwarded-For (Caddy and Traefik do).
+#   docker compose up -d --build        docker compose down -v   (removes everything)
+#
+# /v1 (the tool offered to a pod): closed until SILLAGE_CLES holds at least one key.
+#   SILLAGE_CLES            nom=clé, separated by commas or new lines; one key per pod; to take one away, delete it and restart.
+#                           Each key: 24 characters or more, at random (openssl rand -hex 24). Never in this file: in the server's .env.
+#   SILLAGE_GITHUB_TOKEN    optional. Without it the jobs are listed without their last run and cannot be started ("pas réglé").
+#                           A fine-grained token on this repository only, permission Actions: read and write (nothing else).
+# The build starts from the repository root: the image carries src/sillage/fraicheur.py as it is (the watcher's own rules).
+name: sillage-contrats
+services:
+  contrats:
+    build: { context: .., dockerfile: service/Dockerfile }
+    restart: unless-stopped
+    read_only: true
+    mem_limit: 600m
+    memswap_limit: 600m
+    cpus: 1
+    pids_limit: 100
+    oom_score_adj: 900   # if the server runs out of memory, this goes first, never the pod
+    environment:
+      SILLAGE_DATA_URL: ${SILLAGE_DATA_URL:-https://jke9uhyupfqpiggz.public.blob.vercel-storage.com}
+      CONTRATS_MEMORY: 250MB
+      CONTRATS_THREADS: "1"
+      MAISON_MEMORY: 50MB          # the data house: tables read from disk, leads computed here (never published)
+      MAISON_PISTES_MEMORY: 50MB
+      SILLAGE_CLES: ${SILLAGE_CLES:-}
+      SILLAGE_GITHUB_TOKEN: ${SILLAGE_GITHUB_TOKEN:-}
+    volumes: ["contrats:/data"]
+    ports: ["127.0.0.1:8090:8080"]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    logging: { driver: json-file, options: { max-size: 5m, max-file: "2" } }
+  # The web address, without touching the pod's own web entry (its Caddyfile is replaced at each pod update): an outgoing
+  # Cloudflare tunnel. Off unless asked: docker compose --profile web up -d. In Cloudflare, the public hostname
+  # points to http://contrats:8080 and its path is limited to ^/v1/ : nothing else of the service is reachable.
+  #   CLOUDFLARE_TUNNEL_TOKEN   the tunnel's token, in the server's .env, never here
+  tunnel:
+    image: cloudflare/cloudflared:latest
+    profiles: [web]
+    command: tunnel --no-autoupdate run
+    environment: { TUNNEL_TOKEN: "${CLOUDFLARE_TUNNEL_TOKEN:-}" }
+    depends_on: [contrats]
+    restart: unless-stopped
+    read_only: true
+    mem_limit: 80m
+    memswap_limit: 80m
+    oom_score_adj: 900
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    logging: { driver: json-file, options: { max-size: 5m, max-file: "2" } }
+volumes:
+  contrats:

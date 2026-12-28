@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom"><title>Beta Journal (fictif)</title>
+<entry><title>Crue de la Sorne : le pont de Vaucelles interdit à la circulation</title>
+<link rel="alternate" href="https://beta.example/regions/sorne-crue-pont/"/><link rel="self" href="https://beta.example/feed"/>
+<published>2026-12-14T07:45:00Z</published><category term="Régions"/><author><name>Auteur Inventé</name></author>
+<summary>Le pont de Vaucelles est fermé jusqu'à nouvel ordre.</summary></entry>
+<entry><title>Le festival de Quimperlay dévoile son affiche</title>
+<link href="http://alpha.example/culture/festival-quimperlay"/>
+<updated>2026-12-14T10:00:00Z</updated><summary>Doublon inter-médias de l'URL canonique d'Alpha, volontaire.</summary></entry>
+</feed>

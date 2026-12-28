@@ -1,0 +1,82 @@
+# Qui possède la France ? Chiffres lus à la main dans des publications officielles, parce qu'aucune série lisible par une machine
+# n'existe pour eux. Contrôlés par `sillage possede` (src/sillage/possede.py).
+#
+# Règles : chaque valeur a sa source, sa page, la date de publication et la date de lecture ; un chiffre qu'on n'a pas pu
+# ouvrir n'est pas écrit. La valeur est celle de la page, sans calcul. Un nouveau numéro du Bulletin ou une nouvelle édition
+# de l'Insee se saisit ici, à la main : la mise à jour hebdomadaire ne change jamais ce fichier.
+
+lu_le: "2026-12-28"
+
+references:
+  - id: cac40-non-residents
+    label: "Part du capital des sociétés françaises du CAC 40 détenue par des non-résidents, fin 2025"
+    value: 50.3
+    unit: "%"
+    period: "2025"
+    publisher: "Banque de France"
+    document: "Bulletin de la Banque de France n° 267/4, novembre-décembre 2026 : « CAC 40 : les investisseurs non résidents conservent la moitié du capital des sociétés françaises en 2025 »"
+    url: "https://www.banque-france.fr/system/files/2026-12/BDF267-4_CAC40_web.pdf"
+    page: "1 et 2 (graphique 1)"
+    published: "2026-12"
+    licence: "Publication de la Banque de France, citation autorisée avec la source (conditions de réutilisation à confirmer)"
+    note: "34 sociétés dont le siège est en France (six sociétés du CAC 40 ont leur siège à l'étranger : Airbus, ArcelorMittal, Eurofins Scientific, Euronext, Stellantis, STMicroelectronics). 1 169 milliards d'euros détenus par des non-résidents sur 2 325 milliards de capitalisation. Un fonds établi à l'étranger compte comme non-résident même si une partie de ses investisseurs est française."
+  - id: cotees-non-residents
+    label: "Part du capital de l'ensemble des sociétés cotées françaises détenue par des non-résidents, fin 2025"
+    value: 48.1
+    unit: "%"
+    period: "2025"
+    publisher: "Banque de France"
+    document: "Bulletin de la Banque de France n° 267/4, novembre-décembre 2026"
+    url: "https://www.banque-france.fr/system/files/2026-12/BDF267-4_CAC40_web.pdf"
+    page: "1 (chiffres de l'encadré de tête) et 4"
+    published: "2026-12"
+    licence: "Publication de la Banque de France, citation autorisée avec la source (conditions de réutilisation à confirmer)"
+    note: "Hors CAC 40, la part est de 34 %. Les sociétés du CAC 40 pèsent 84 % de la valeur détenue par les non-résidents dans les sociétés cotées françaises (1 387 milliards d'euros)."
+  - id: cac40-majorite-non-residents
+    label: "Sociétés françaises du CAC 40 dont les non-résidents détiennent plus de la moitié du capital, fin 2025"
+    value: 17
+    unit: "sociétés sur 34"
+    period: "2025"
+    publisher: "Banque de France"
+    document: "Bulletin de la Banque de France n° 267/4, novembre-décembre 2026"
+    url: "https://www.banque-france.fr/system/files/2026-12/BDF267-4_CAC40_web.pdf"
+    page: "1 et 4"
+    published: "2026-12"
+    licence: "Publication de la Banque de France, citation autorisée avec la source (conditions de réutilisation à confirmer)"
+    note: "Dans sept d'entre elles, la part dépasse 75 %. Ces chiffres additionnent tous les investisseurs non résidents : ils ne disent pas qu'un seul investisseur étranger contrôle la société."
+  - id: insee-controle-etranger-emplois
+    label: "Personnes employées par les entreprises sous contrôle étranger, 2024"
+    value: 2300000
+    unit: "personnes (13 % des emplois du champ)"
+    period: "2024"
+    publisher: "Insee"
+    document: "Insee Focus n° 393, « Les entreprises sous contrôle étranger »"
+    url: "https://www.insee.fr/fr/statistiques/9148373"
+    page: "chiffres clés de la page"
+    published: "2026-11-25"
+    licence: "Licence ouverte Etalab 2.0"
+    note: "Champ : secteurs principalement marchands, non agricoles et non financiers. 21 400 entreprises (moins de 1 % des entreprises du champ), 222 milliards d'euros de valeur ajoutée (17 %), 20,9 % du chiffre d'affaires. Les quatre premiers pays de contrôle (États-Unis, Allemagne, Suisse, Pays-Bas) font près de 57 % de l'emploi sous contrôle étranger. Le champ n'est pas celui d'Eurostat : les pourcentages diffèrent."
+  - id: insee-controle-etranger-valeur-ajoutee
+    label: "Valeur ajoutée des entreprises sous contrôle étranger, 2024"
+    value: 222
+    unit: "milliards d'euros (17 % de la valeur ajoutée du champ)"
+    period: "2024"
+    publisher: "Insee"
+    document: "Insee Focus n° 393, « Les entreprises sous contrôle étranger »"
+    url: "https://www.insee.fr/fr/statistiques/9148373"
+    page: "chiffres clés de la page"
+    published: "2026-11-25"
+    licence: "Licence ouverte Etalab 2.0"
+    note: "Même champ que la ligne précédente."
+
+# Série du graphique 1 du Bulletin n° 267/4 (page 2) : part du capital du CAC 40 détenue par des non-résidents, en %, fin d'année.
+# Le périmètre est celui de chaque année (34 à 37 sociétés) ; les chiffres 2024 et 2025 neutralisent un changement de méthode de collecte (annexe 2).
+serie_cac40:
+  source: "cac40-non-residents"
+  valeurs: {2015: 54.8, 2016: 54.7, 2017: 53.7, 2018: 51.4, 2019: 50.2, 2020: 49.1, 2021: 49.7, 2022: 49.7, 2023: 49.5, 2024: 50.1, 2025: 50.3}
+
+# Ce qui n'a pas été trouvé, dit tel quel (le site l'affiche).
+manques:
+  - id: ape
+    label: "Participations de l'État (Agence des participations de l'État)"
+    raison: "Aucun jeu de données ouvert, daté et lisible par une machine n'a été trouvé : le seul jeu publié sur data.gouv.fr (principales opérations) date de 2014 et ses métadonnées sont incomplètes. Les montants du portefeuille se lisent dans les rapports de l'Agence et du Parlement, sans fichier."

@@ -1,0 +1,576 @@
+# access : le droit de lire les titres du média, relevé à la main le `accessChecked` (robots.txt, tdmrep.json, en-têtes HTTP,
+# conditions d'utilisation). SEULE règle : le collecteur et toute l'analyse ne lisent que `access: ouvert`.
+#   ouvert       aucune réserve générale trouvée
+#   ecarte       le média réserve la fouille de textes, interdit les robots, ou son serveur refuse
+#   a-demander   doute : rien n'est lu avant une autorisation
+#   sans-archive robots.txt ne dit pas clairement oui : rien n'est lu non plus
+# La fiche (nom, type, site) reste pour tous : ce sont des faits publics d'autres sources.
+version: 1
+note: 'Panel proposé : le plan Médias ne liste pas les titres. Équilibré par type (presse nationale, régionale, audiovisuel public, pure players, magazines), sans jugement. L''opt-out est relevé le jour
+  indiqué : tdmrep.json, en-tête tdm-reservation, robots.txt (agents d''IA : GPTBot, ClaudeBot, CCBot, Google-Extended, etc.). Opt-out = au moins un signal ; le collecteur ne garde alors aucun extrait du
+  résumé.'
+outlets:
+- id: lemonde
+  name: Le Monde
+  site: https://www.lemonde.fr
+  proposed: true
+  type: national presse
+  access: ecarte
+  accessWhy: "robots.txt : « Il est interdit d'utiliser des robots d'indexation Web ou d'autres méthodes automatiques »"
+  accessChecked: '2026-12-28'
+  feeds:
+  - https://www.lemonde.fr/rss/une.xml
+  tdm:
+    optout: true
+    signals:
+    - robots.txt Disallow / pour ai2bot, amazonbot, anthropic-ai, applebot-extended, bytespider, ccbot, claudebot, cohere-ai, diffbot, facebookbot, google-extended, omgili
+    checked: '2026-12-23'
+- id: lefigaro
+  name: Le Figaro
+  site: https://www.lefigaro.fr
+  proposed: true
+  type: national presse
+  access: ecarte
+  accessWhy: "fouille réservée : tdmrep.json, tdm-reservation 1 ; robots.txt n’autorise pas les robots"
+  accessChecked: '2026-12-28'
+  feeds:
+  - https://www.lefigaro.fr/rss/figaro_actualites-a-la-une.xml
+  - https://www.lefigaro.fr/rss/figaro_politique.xml
+  tdm:
+    optout: true
+    signals:
+    - 'tdmrep.json: location / tdm-reservation 1'
+    - robots.txt Disallow / pour amazonbot, ccbot, claudebot, cohere-ai, diffbot, google-extended, omgili
+    checked: '2026-12-23'
+- id: liberation
+  name: Libération
+  site: https://www.liberation.fr
+  proposed: true
+  type: national presse
+  access: ecarte
+  accessWhy: "robots.txt : « Il est interdit d'utiliser des robots d'indexation Web ou d'autres méthodes automatiques »"
+  accessChecked: '2026-12-28'
+  feeds:
+  - https://www.liberation.fr/arc/outboundfeeds/rss-all/?outputType=xml
+  tdm:
+    optout: true
+    signals:
+    - robots.txt Disallow / pour ai2bot, amazonbot, anthropic-ai, applebot-extended, bytespider, ccbot, chatgpt-user, claudebot, cohere-ai, diffbot, facebookbot, google-extended, gptbot, meta-externalagent,
+      oai-searchbot, perplexitybot
+    checked: '2026-12-23'
+- id: leparisien
+  name: Le Parisien
+  site: https://www.leparisien.fr
+  proposed: true
+  type: national presse
+  access: ecarte
+  accessWhy: "fouille réservée : tdmrep.json, tdm-reservation 1"
+  accessChecked: '2026-12-28'
+  feeds:
+  - https://feeds.leparisien.fr/leparisien/rss
+  tdm:
+    optout: true
+    signals:
+    - 'tdmrep.json: location / tdm-reservation 1'
+    - robots.txt Disallow / pour ai2bot, amazonbot, anthropic-ai, ccbot, claudebot, cohere-ai, facebookbot, gptbot, omgili, perplexitybot
+    checked: '2026-12-23'
+- id: humanite
+  name: L'Humanité
+  site: https://www.humanite.fr
+  proposed: true
+  type: national presse
+  access: a-demander
+  accessWhy: "conditions (6.4 et 6.5) : limites aux extractions répétées, et le journal « se réserve la faculté de s’opposer » à la fouille"
+  accessChecked: '2026-12-28'
+  feeds:
+  - https://www.humanite.fr/feed
+  tdm:
+    optout: true
+    signals:
+    - robots.txt Disallow / pour amazonbot, anthropic-ai, applebot-extended, bytespider, ccbot, chatgpt-user, claudebot, cohere-ai, facebookbot, google-extended, gptbot, meta-externalagent, oai-searchbot,
+      perplexitybot
+    checked: '2026-12-23'
+- id: lacroix
+  name: La Croix
+  site: https://www.la-croix.com
+  proposed: true
+  type: national presse
+  access: ecarte
+  accessWhy: "fouille réservée : en-tête HTTP tdm-reservation 1"
+  accessChecked: '2026-12-28'
+  feeds:
+  - https://www.la-croix.com/RSS
+  tdm:
+    optout: true
+    signals:
+    - 'en-tête HTTP tdm-reservation: 1'
+    checked: '2026-12-23'
+- id: mediapart
+  name: Mediapart
+  site: https://www.mediapart.fr
+  proposed: true
+  type: pure player
+  access: ouvert
+  accessWhy: "aucune réserve de fouille ; conditions : clause générale de droit d'auteur"
+  accessChecked: '2026-12-28'
+  feeds:
+  - https://www.mediapart.fr/articles/feed
+  tdm:
+    optout: true
+    signals:
+    - robots.txt Disallow / pour amazonbot, applebot-extended, ccbot, claudebot, facebookbot, google-extended, gptbot, meta-externalagent, omgili
+    checked: '2026-12-23'
+- id: lexpress
+  name: L'Express
+  site: https://www.lexpress.fr
+  proposed: true
+  type: national magazine
+  access: ouvert
+  accessWhy: "aucune réserve de fouille ; conditions : clause générale de droit d'auteur (usage privé)"
+  accessChecked: '2026-12-28'
+  feeds:
+  - https://www.lexpress.fr/arc/outboundfeeds/rss/alaune.xml
+  tdm:
+    optout: true
+    signals:
+    - robots.txt Disallow / pour ai2bot, amazonbot, anthropic-ai, applebot-extended, ccbot, chatgpt-user, claudebot, cohere-ai, facebookbot, google-extended, gptbot, meta-externalagent, oai-searchbot, perplexitybot
+    checked: '2026-12-23'
+- id: valeurs
+  name: Valeurs actuelles
+  site: https://www.valeursactuelles.com
+  proposed: true
+  type: national magazine
+  access: ecarte
+  accessWhy: "fouille réservée : robots.txt et en-tête « notdm »"
+  accessChecked: '2026-12-28'
+  feeds:
+  - https://www.valeursactuelles.com/feed
+  tdm:
+    optout: false
+    signals: []
+    checked: '2026-12-23'
+- id: 20min
+  name: 20 Minutes
+  site: https://www.20minutes.fr
+  proposed: true
+  type: national presse gratuite
+  access: ecarte
+  accessWhy: "conditions : « 20 Minutes s’oppose à la fouille de textes et de données sur l’ensemble du Site »"
+  accessChecked: '2026-12-28'
+  feeds:
+  - https://www.20minutes.fr/feeds/rss-une.xml
+  tdm:
+    optout: true
+    signals:
+    - robots.txt Disallow / pour anthropic-ai, applebot-extended, ccbot, chatgpt-user, claudebot, cohere-ai, google-extended, gptbot, oai-searchbot, perplexitybot
+    checked: '2026-12-23'
+- id: franceinfo
+  name: franceinfo
+  site: https://www.francetvinfo.fr
+  proposed: true
+  type: audiovisuel public
+  access: ecarte
+  accessWhy: "fouille réservée : tdmrep.json et en-tête, tdm-reservation 1"
+  accessChecked: '2026-12-28'
+  feeds:
+  - https://www.francetvinfo.fr/titres.rss
+  tdm:
+    optout: true
+    signals:
+    - 'tdmrep.json: location / tdm-reservation 1'
+    - 'en-tête HTTP tdm-reservation: 1'
+    - robots.txt Disallow / pour ai2bot, amazonbot, anthropic-ai, applebot-extended, bytespider, ccbot, chatgpt-user, claudebot, cohere-ai, diffbot, facebookbot, google-extended, gptbot, imagesiftbot, meta-externalagent,
+      oai-searchbot, omgili, perplexitybot
+    checked: '2026-12-23'
+- id: france24
+  name: France 24
+  site: https://www.france24.com
+  proposed: true
+  type: audiovisuel public
+  access: ecarte
+  accessWhy: "fouille réservée : tdmrep.json, tdm-reservation 1"
+  accessChecked: '2026-12-28'
+  feeds:
+  - https://www.france24.com/fr/rss
+  tdm:
+    optout: true
+    signals:
+    - 'tdmrep.json: location / tdm-reservation 1'
+    - robots.txt Disallow / pour ai2bot, anthropic-ai, ccbot, chatgpt-user, claudebot, cohere-ai, google-extended, gptbot, oai-searchbot, omgili, perplexitybot
+    checked: '2026-12-23'
+- id: rfi
+  name: RFI
+  site: https://www.rfi.fr
+  proposed: true
+  type: audiovisuel public
+  access: ecarte
+  accessWhy: "fouille réservée : tdmrep.json, tdm-reservation 1"
+  accessChecked: '2026-12-28'
+  feeds:
+  - https://www.rfi.fr/fr/rss
+  tdm:
+    optout: true
+    signals:
+    - 'tdmrep.json: location / tdm-reservation 1'
+    - robots.txt Disallow / pour ai2bot, anthropic-ai, ccbot, chatgpt-user, claudebot, cohere-ai, google-extended, gptbot, oai-searchbot, omgili, perplexitybot
+    checked: '2026-12-23'
+- id: bfmtv
+  name: BFMTV
+  site: https://www.bfmtv.com
+  proposed: true
+  type: national télévision
+  access: a-demander
+  accessWhy: "conditions : ne pas extraire « une partie substantielle ou non » des bases de données et archives"
+  accessChecked: '2026-12-28'
+  feeds:
+  - https://www.bfmtv.com/rss/news-24-7/
+  tdm:
+    optout: true
+    signals:
+    - robots.txt Disallow / pour ai2bot, amazonbot, applebot-extended, bytespider, ccbot, claudebot, cohere-ai, diffbot, facebookbot, google-extended, gptbot, imagesiftbot, meta-externalagent, omgili
+    checked: '2026-12-23'
+- id: euronews
+  name: Euronews (français)
+  site: https://fr.euronews.com
+  proposed: true
+  type: européen télévision
+  access: a-demander
+  accessWhy: "conditions : ne pas télécharger de grandes quantités dans une base de données"
+  accessChecked: '2026-12-28'
+  feeds:
+  - https://fr.euronews.com/rss
+  tdm:
+    optout: true
+    signals:
+    - robots.txt Disallow / pour ccbot, gptbot
+    checked: '2026-12-23'
+- id: publicsenat
+  name: Public Sénat
+  site: https://www.publicsenat.fr
+  proposed: true
+  type: audiovisuel public
+  access: ouvert
+  accessWhy: "aucune réserve ; mais les archives ne donnent que la date de modification : passé non daté, suivi au jour le jour seulement"
+  accessChecked: '2026-12-28'
+  feeds:
+  - https://www.publicsenat.fr/rss
+  tdm:
+    optout: false
+    signals: []
+    checked: '2026-12-23'
+- id: sudouest
+  name: Sud Ouest
+  site: https://www.sudouest.fr
+  proposed: true
+  type: régional presse
+  access: ecarte
+  accessWhy: "fouille réservée : tdmrep.json relevé le 23 décembre 2026 (site redirigé le 28, non revérifié)"
+  accessChecked: '2026-12-28'
+  feeds:
+  - https://www.sudouest.fr/rss.xml
+  - https://www.sudouest.fr/essentiel/rss.xml
+  tdm:
+    optout: true
+    signals:
+    - 'tdmrep.json: location / tdm-reservation 1'
+    - robots.txt Disallow / pour ccbot, chatgpt-user, gptbot, omgili
+    checked: '2026-12-23'
+- id: ladepeche
+  name: La Dépêche du Midi
+  site: https://www.ladepeche.fr
+  proposed: true
+  type: régional presse
+  access: ecarte
+  accessWhy: "conditions : l’éditeur « s’oppose à la fouille de textes et de données »"
+  accessChecked: '2026-12-28'
+  feeds:
+  - https://www.ladepeche.fr/rss.xml
+  tdm:
+    optout: true
+    signals:
+    - robots.txt Disallow / pour amazonbot, anthropic-ai, bytespider, ccbot, claudebot, cohere-ai, diffbot, facebookbot, google-extended, gptbot, omgili, perplexitybot
+    checked: '2026-12-23'
+- id: nicematin
+  name: Nice-Matin
+  site: https://www.nicematin.com
+  proposed: true
+  type: régional presse
+  access: ecarte
+  accessWhy: "conditions : l’éditeur « s’oppose à la fouille de textes et de données »"
+  accessChecked: '2026-12-28'
+  feeds:
+  - https://www.nicematin.com/rss
+  tdm:
+    optout: true
+    signals:
+    - robots.txt Disallow / pour ai2bot, amazonbot, anthropic-ai, applebot-extended, bytespider, ccbot, chatgpt-user, claudebot, cohere-ai, diffbot, facebookbot, google-extended, gptbot, imagesiftbot, meta-externalagent,
+      oai-searchbot, omgili, perplexitybot
+    checked: '2026-12-23'
+- id: leprogres
+  name: Le Progrès
+  site: https://www.leprogres.fr
+  proposed: true
+  type: régional presse
+  access: ecarte
+  accessWhy: "fouille réservée : en-tête HTTP tdm-reservation 1"
+  accessChecked: '2026-12-28'
+  feeds:
+  - https://www.leprogres.fr/rss
+  tdm:
+    optout: true
+    signals:
+    - 'en-tête HTTP tdm-reservation: 1'
+    - robots.txt Disallow / pour amazonbot, anthropic-ai, bytespider, ccbot, chatgpt-user, google-extended, gptbot
+    checked: '2026-12-23'
+- id: dna
+  name: Dernières Nouvelles d'Alsace
+  site: https://www.dna.fr
+  proposed: true
+  type: régional presse
+  access: ecarte
+  accessWhy: "fouille réservée : en-tête HTTP tdm-reservation 1"
+  accessChecked: '2026-12-28'
+  feeds:
+  - https://www.dna.fr/rss
+  tdm:
+    optout: true
+    signals:
+    - 'en-tête HTTP tdm-reservation: 1'
+    - robots.txt Disallow / pour amazonbot, anthropic-ai, bytespider, ccbot, chatgpt-user, google-extended, gptbot
+    checked: '2026-12-23'
+- id: slate
+  name: Slate.fr
+  site: https://www.slate.fr
+  proposed: true
+  type: pure player
+  access: ouvert
+  accessWhy: "aucune réserve de fouille ; conditions : clause générale de droit d'auteur"
+  accessChecked: '2026-12-28'
+  feeds:
+  - https://www.slate.fr/rss.xml
+  tdm:
+    optout: true
+    signals:
+    - robots.txt Disallow / pour anthropic-ai, bytespider, ccbot, chatgpt-user, claudebot, cohere-ai, diffbot, facebookbot, google-extended, gptbot, imagesiftbot, meta-externalagent, oai-searchbot, omgili,
+      perplexitybot
+    checked: '2026-12-23'
+- id: causeur
+  name: Causeur
+  site: https://www.causeur.fr
+  proposed: true
+  type: national magazine
+  access: sans-archive
+  accessWhy: "robots.txt ne déclare aucun plan de site et n’autorise que des robots nommés"
+  accessChecked: '2026-12-28'
+  feeds:
+  - https://www.causeur.fr/feed
+  tdm:
+    optout: false
+    signals: []
+    checked: '2026-12-23'
+- id: courrier
+  name: Courrier international
+  site: https://www.courrierinternational.com
+  proposed: true
+  type: national magazine
+  access: ecarte
+  accessWhy: "le site refuse les lecteurs automatiques (épreuve JavaScript)"
+  accessChecked: '2026-12-28'
+  feeds:
+  - https://www.courrierinternational.com/feed/all/rss.xml
+  tdm:
+    optout: true
+    signals:
+    - robots.txt Disallow / pour ai2bot, amazonbot, anthropic-ai, applebot-extended, bytespider, ccbot, chatgpt-user, claudebot, cohere-ai, diffbot, facebookbot, google-extended, gptbot, meta-externalagent,
+      omgili, perplexitybot
+    checked: '2026-12-23'
+- id: challenges
+  name: Challenges
+  site: https://www.challenges.fr
+  proposed: true
+  type: national magazine économie
+  access: ecarte
+  accessWhy: "fouille réservée : tdmrep.json, tdm-reservation 1"
+  accessChecked: '2026-12-28'
+  feeds:
+  - https://www.challenges.fr/rss.xml
+  tdm:
+    optout: true
+    signals:
+    - 'tdmrep.json: location / tdm-reservation 1'
+    - robots.txt Disallow / pour amazonbot, anthropic-ai, applebot-extended, bytespider, ccbot, claudebot, cohere-ai, diffbot, facebookbot, google-extended, gptbot, imagesiftbot, meta-externalagent, omgili,
+      perplexitybot
+    checked: '2026-12-23'
+- id: huffpost
+  name: HuffPost France
+  site: https://www.huffingtonpost.fr
+  proposed: true
+  type: pure player
+  access: ecarte
+  accessWhy: "conditions : interdit « de crawler le Site », « dans quelque but que ce soit »"
+  accessChecked: '2026-12-28'
+  feeds:
+  - https://www.huffingtonpost.fr/feeds/index.xml
+  tdm:
+    optout: true
+    signals:
+    - robots.txt Disallow / pour ai2bot, amazonbot, anthropic-ai, applebot-extended, bytespider, ccbot, claudebot, cohere-ai, diffbot, facebookbot, google-extended, meta-externalagent, omgili, perplexitybot
+    checked: '2026-12-23'
+- id: latribune
+  name: La Tribune
+  site: https://www.latribune.fr
+  proposed: true
+  type: national presse économie
+  access: a-demander
+  accessWhy: "conditions : ne pas extraire « une partie substantielle ou non » des bases de données et archives"
+  accessChecked: '2026-12-28'
+  feeds:
+  - https://www.latribune.fr/rss/rubriques/actualite.html
+  tdm:
+    optout: true
+    signals:
+    - robots.txt Disallow / pour ai2bot, amazonbot, applebot-extended, bytespider, ccbot, chatgpt-user, claudebot, cohere-ai, facebookbot, google-extended, gptbot, meta-externalagent, oai-searchbot, perplexitybot
+    checked: '2026-12-23'
+- id: lci
+  name: LCI
+  site: https://www.tf1info.fr
+  proposed: true
+  type: national télévision
+  access: ecarte
+  accessWhy: "fouille réservée : tdmrep.json, tdm-reservation 1"
+  accessChecked: '2026-12-28'
+  feeds:
+  - https://www.tf1info.fr/feeds/rss-une.xml
+  tdm:
+    optout: true
+    signals:
+    - 'tdmrep.json: location / tdm-reservation 1'
+    - robots.txt Disallow / pour ai2bot, amazonbot, anthropic-ai, applebot-extended, bytespider, ccbot, chatgpt-user, claudebot, cohere-ai, diffbot, facebookbot, google-extended, gptbot, imagesiftbot, meta-externalagent,
+      omgili
+    checked: '2026-12-23'
+- id: europe1
+  name: Europe 1
+  site: https://www.europe1.fr
+  proposed: true
+  type: national radio
+  access: ecarte
+  accessWhy: "conditions : interdit « un dispositif automatique, robotisé ou manuel aux fins de copier en masse ce Site »"
+  accessChecked: '2026-12-28'
+  feeds:
+  - https://www.europe1.fr/rss.xml
+  tdm:
+    optout: true
+    signals:
+    - robots.txt Disallow / pour ccbot
+    checked: '2026-12-23'
+- id: franceculture
+  name: France Culture
+  site: https://www.radiofrance.fr
+  proposed: true
+  type: audiovisuel public
+  access: ecarte
+  accessWhy: "fouille réservée : tdmrep.json, et robots.txt « No text and data mining »"
+  accessChecked: '2026-12-28'
+  feeds:
+  - https://www.radiofrance.fr/franceculture/rss
+  tdm:
+    optout: true
+    signals:
+    - 'tdmrep.json: location / tdm-reservation 1'
+    - robots.txt Disallow / pour ai2bot, amazonbot, anthropic-ai, applebot-extended, bytespider, ccbot, chatgpt-user, claudebot, cohere-ai, facebookbot, google-extended, gptbot, imagesiftbot, meta-externalagent,
+      oai-searchbot, omgili, perplexitybot
+    checked: '2026-12-23'
+- id: atlantico
+  name: Atlantico
+  site: https://www.atlantico.fr
+  proposed: true
+  type: pure player
+  access: a-demander
+  accessWhy: "robots.txt renvoie à une licence RSL payante pour tous les robots"
+  accessChecked: '2026-12-28'
+  feeds:
+  - https://www.atlantico.fr/rss.xml
+  tdm:
+    optout: false
+    signals: []
+    checked: '2026-12-23'
+- id: arretsurimages
+  name: Arrêt sur images
+  site: https://www.arretsurimages.net
+  proposed: true
+  type: pure player
+  access: sans-archive
+  accessWhy: "robots.txt ne déclare aucun plan de site"
+  accessChecked: '2026-12-28'
+  feeds:
+  - https://api.arretsurimages.net/api/public/rss/all-content
+  tdm:
+    optout: false
+    signals: []
+    checked: '2026-12-23'
+dropped:
+- id: lesechos
+  name: Les Echos
+  site: https://www.lesechos.fr
+  tried:
+  - https://www.lesechos.fr/rss/rss_une.xml
+  - https://www.lesechos.fr/rss.xml
+  reason: HTTP 403; HTTP 403
+- id: lepoint
+  name: Le Point
+  site: https://www.lepoint.fr
+  tried:
+  - https://www.lepoint.fr/rss.xml
+  - https://www.lepoint.fr/24h-infos/rss.xml
+  reason: HTTP 404; HTTP 403
+- id: marianne
+  name: Marianne
+  site: https://www.marianne.net
+  tried:
+  - https://www.marianne.net/rss.xml
+  - https://www.marianne.net/rss_marianne.xml
+  reason: HTTP 403; HTTP 403
+- id: letelegramme
+  name: Le Télégramme
+  site: https://www.letelegramme.fr
+  tried:
+  - https://www.letelegramme.fr/rss.xml
+  - https://www.letelegramme.fr/france/rss.xml
+  reason: HTTP 403; HTTP 403
+- id: voixdunord
+  name: La Voix du Nord
+  site: https://www.lavoixdunord.fr
+  tried:
+  - https://www.lavoixdunord.fr/rss
+  reason: HTTP 404
+- id: lopinion
+  name: L'Opinion
+  site: https://www.lopinion.fr
+  tried:
+  - https://www.lopinion.fr/rss
+  reason: HTTP 404
+- id: reporterre
+  name: Reporterre
+  site: https://reporterre.net
+  tried:
+  - https://reporterre.net/spip.php?page=backend
+  reason: HTTP 403
+- id: politis
+  name: Politis
+  site: https://www.politis.fr
+  tried:
+  - https://www.politis.fr/feed/
+  reason: HTTP 200 (HTML, pas un flux)
+- id: blast
+  name: Blast
+  site: https://www.blast-info.fr
+  tried:
+  - https://www.blast-info.fr/feed
+  reason: HTTP 404
+- id: ouestfrance
+  name: Ouest-France
+  site: https://www.ouest-france.fr
+  tried:
+  - https://www.ouest-france.fr/rss/une
+  - https://www.ouest-france.fr/rss-en-continu.xml
+  reason: 'feeds answer 200 but robots.txt disallows their path for our User-Agent (checked 2026-12-23): not read'

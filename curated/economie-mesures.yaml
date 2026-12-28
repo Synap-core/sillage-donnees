@@ -1,0 +1,438 @@
+# Sillage Économie : mesures publiques et chocs datés autour de chaque récession, sources officielles.
+#
+# Règles de ce fichier (contrôlées par `sillage mesures`, src/sillage/mesures.py) :
+# - Sillage dit ce qui s'est passé, jamais ce qui l'a causé : aucun verbe de causalité, aucune étiquette gauche/droite.
+# - Chaque mesure est décrite par son levier (liste du type `policy-measure` du pod), ses valeurs avant/après,
+#   ses dates, sa référence légale et au moins une source officielle ouverte et relue le jour du contrôle.
+# - `figure` : ce que la page dit, en citation ou en traduction fidèle. Un chiffre qu'on n'a pas pu ouvrir n'est pas écrit ;
+#   une valeur inconnue reste `null` (le trou est dit dans `notes`).
+# - `episode` : clé d'un épisode de src/sillage/economie.py. Le lien mesure -> épisode n'a pas de champ dans le pod :
+#   il vit dans `provenance` du fichier de sortie.
+# - Les chocs utilisent le type `economic-episode` du pod (champ `episode-type`, valeurs : crise financière, choc d'inflation,
+#   choc externe...). Un choc dont le genre ne rentre dans aucune valeur irait sous `sans_type`, sans nouveau type.
+# - Légifrance et EUR-Lex refusent la lecture automatique (HTTP 403 / contenu vide) : les numéros de lois sont lus sur les pages
+#   du Sénat, de l'Assemblée nationale, du Conseil constitutionnel ou de la Cour des comptes ; l'adresse Légifrance n'est pas citée.
+
+controle: "2026-12-23"
+pays: FR
+
+mesures:
+  # ── Récession 2008-2009 ─────────────────────────────────────────────────────
+  - id: bce-taux-directeur-2008
+    episode: "FR:2008-Q2"
+    portee: UE
+    title: "BCE : taux des opérations principales de refinancement, de 4,25 % à 1,00 %"
+    lever: "politique monétaire"
+    instrument: "Taux des opérations principales de refinancement de la BCE (facilité de dépôt : 3,25 % puis 0,25 %)"
+    value_before: "4,25 % (taux minimal de soumission, 9 juillet 2008) ; facilité de dépôt 3,25 %"
+    value_after: "1,00 % (taux fixe, 13 mai 2009) ; facilité de dépôt 0,25 % (8 avril 2009)"
+    adopted: 2008-10-08
+    effective: 2008-10-15
+    legal_ref: "Décisions du Conseil des gouverneurs de la BCE (communiqué du 8 octobre 2008, baisse coordonnée de 50 points de base)"
+    sources:
+      - publisher: "Banque centrale européenne"
+        url: "https://www.ecb.europa.eu/stats/policy_and_exchange_rates/key_ecb_interest_rates/html/index.en.html"
+        figure: "Table: 9 Jul 2008 MRO variable min. bid 4.25, deposit 3.25; 8 Apr 2009 deposit 0.25; 13 May 2009 MRO fixed 1.00"
+      - publisher: "Banque centrale européenne"
+        url: "https://www.ecb.europa.eu/press/pr/date/2008/html/pr081008.en.html"
+        figure: "8 October 2008, coordinated interest rate cut, main refinancing rate down 50 basis points to 3.75 %, from the operation settled on 15 October 2008"
+    notes: "Les facilités permanentes ont changé dès le 8 octobre ; le taux principal, à partir de l'opération réglée le 15 octobre."
+
+  - id: bce-taux-fixe-2008
+    episode: "FR:2008-Q2"
+    portee: UE
+    title: "BCE : opérations de refinancement à taux fixe avec allocation intégrale"
+    lever: "réglementation"
+    instrument: "Mode d'adjudication des opérations de refinancement de l'Eurosystème"
+    value_before: "Opérations principales à taux variable (taux minimal de soumission)"
+    value_after: "Opérations principales à taux fixe depuis le 15 octobre 2008 ; opérations à plus long terme à taux fixe, allocation intégrale, jusqu'en mars 2009"
+    adopted: 2008-10-08
+    effective: 2008-10-15
+    legal_ref: "Annonce de la BCE du 8 octobre 2008 (opérations principales) ; communiqué du 15 octobre 2008 (opérations à plus long terme)"
+    sources:
+      - publisher: "Banque centrale européenne"
+        url: "https://www.ecb.europa.eu/press/pr/date/2008/html/pr081015.en.html"
+        figure: "15 October 2008: longer-term refinancing 'carried out through a fixed rate tender procedure with full allotment', until March 2009"
+      - publisher: "Banque centrale européenne"
+        url: "https://www.ecb.europa.eu/stats/policy_and_exchange_rates/key_ecb_interest_rates/html/index.en.html"
+        figure: "'On 8 October 2008 the ECB announced that, starting from the operation to be settled on 15 October 2008', fixed-rate tender with full allotment (3.75); before, '-' (variable-rate tenders)"
+
+  - id: lfr-2008-garantie-financement
+    episode: "FR:2008-Q2"
+    portee: FR
+    title: "Loi de finances rectificative pour le financement de l'économie : garantie de l'État jusqu'à 360 Md€"
+    lever: "autre"
+    instrument: "Garantie de l'État aux refinancements des établissements de crédit (320 Md€) et à une société de prises de participations (40 Md€)"
+    value_before: null
+    value_after: "Plafond de garantie de 360 Md€ : 320 Md€ pour les créances de la société de refinancement, 40 Md€ pour la société de prises de participations de l'État"
+    adopted: 2008-10-16
+    legal_ref: "Loi n° 2008-1061 du 16 octobre 2008 de finances rectificative pour le financement de l'économie, art. 6 ; JO du 17 octobre 2008"
+    sources:
+      - publisher: "Sénat"
+        url: "https://www.senat.fr/rap/l08-023/l08-023_mono.html"
+        figure: "garanties « dans la limite de 360 milliards d'euros » : 320 Md€ (société de refinancement) et 40 Md€ (prises de participation), art. 6"
+      - publisher: "Assemblée nationale"
+        url: "https://www.assemblee-nationale.fr/13/dossiers/financement_economie.asp"
+        figure: "Loi n° 2008-1061 du 16 octobre 2008, publiée au JO le 17 octobre 2008 ; garantie « dans la limite globale de 360 milliards d'euros »"
+      - publisher: "Sénat"
+        url: "https://www.senat.fr/dossiers-legislatifs/lois-promulguees-2008.html"
+        figure: "Loi n° 2008-1061 du 16 octobre 2008 de finances rectificative pour le financement de l'économie"
+    notes: "Plafond d'autorisation : ce n'est pas un montant dépensé. Publication au JO le 17 octobre 2008 ; entrée en vigueur non relue."
+
+  - id: plan-de-relance-2009
+    episode: "FR:2008-Q2"
+    portee: FR
+    title: "Plan de relance de l'économie 2009 : 26 Md€ annoncés, 37 Md€ au plan définitif"
+    lever: "dépense publique"
+    instrument: "Mission budgétaire « Plan de relance de l'économie » et mesures associées"
+    value_before: null
+    value_after: "26 Md€ annoncés (dont 11,5 Md€ de dépenses budgétaires de l'État) ; 37 Md€ au plan définitif, avec 6,7 Md€ de prêts au secteur automobile (loi n° 2009-431 du 20 avril 2009)"
+    adopted: 2009-02-04
+    legal_ref: "Loi n° 2009-122 du 4 février 2009 de finances rectificative pour 2009 (crée la mission « Plan de relance de l'économie »)"
+    sources:
+      - publisher: "Sénat"
+        url: "https://www.senat.fr/rap/l09-101-319/l09-101-319_mono.html"
+        figure: "« 26 milliards, c'est 1,3 point de notre PIB » ; 11,5 Md€ de dépenses budgétaires ; loi n° 2009-122 du 4 février 2009 a créé la mission"
+      - publisher: "Sénat"
+        url: "https://www.senat.fr/rap/l09-587-1/l09-587-1_mono.html"
+        figure: "passées de 26 milliards d'euros selon les annonces initiales à 37 milliards pour le plan définitif (dont 6,7 Md€ de prêts au secteur automobile)"
+
+  - id: plan-europeen-relance-2008
+    episode: "FR:2008-Q2"
+    portee: UE
+    title: "Plan européen pour la relance économique : environ 1,5 % du PIB de l'Union"
+    lever: "dépense publique"
+    instrument: "Plan européen pour la relance économique, cadre commun d'actions de l'Union et des États membres"
+    value_before: null
+    value_after: "Effort d'environ 1,5 % du PIB de l'Union européenne, soit environ 200 Md€"
+    adopted: 2008-12-12
+    legal_ref: "Conseil européen des 11 et 12 décembre 2008, conclusions de la présidence (doc. 17271/08), sur la communication COM(2008) 800 du 26 novembre 2008"
+    sources:
+      - publisher: "Conseil de l'Union européenne"
+        url: "https://data.consilium.europa.eu/doc/document/ST-17271-2008-INIT/en/pdf"
+        figure: "approved a European Economic Recovery Plan, equivalent to about 1,5 % of the GDP of the European Union (around EUR 200 billion)"
+
+  # ── Récession 2012 ──────────────────────────────────────────────────────────
+  - id: cice-2012
+    episode: "FR:2012-Q1"
+    portee: FR
+    title: "Crédit d'impôt pour la compétitivité et l'emploi (CICE) : 4 % puis 6 % des rémunérations jusqu'à 2,5 Smic"
+    lever: "autre"
+    instrument: "Crédit d'impôt assis sur les rémunérations n'excédant pas 2,5 Smic (CICE, art. 244 quater C du CGI)"
+    value_before: null
+    value_after: "4 % des rémunérations versées en 2013, puis 6 % de 2014 à 2016 (7 % en 2017, 6 % en 2018) ; plafond de 2,5 Smic par salarié"
+    adopted: 2012-12-29
+    legal_ref: "Loi n° 2012-1510 du 29 décembre 2012 de finances rectificative pour 2012, art. 66 ; CGI art. 244 quater C"
+    sources:
+      - publisher: "Direction générale des finances publiques (BOFiP)"
+        url: "https://bofip.impots.gouv.fr/bofip/8431-PGP.html/identifiant%3DBOI-BIC-RICI-10-150-20-20180404"
+        figure: "2013 : 4 % (loi 2012-1510, art. 66, III-B) ; 2014 à 2016 : 6 % ; 2017 : 7 % ; 2018 : 6 % ; rémunérations « ne pas excéder 2,5 SMIC »"
+    notes: "Levier rangé sous « autre » : un crédit d'impôt n'est ni un taux, ni une cotisation dans la liste du pod."
+
+  - id: tva-2014
+    episode: "FR:2012-Q1"
+    portee: FR
+    title: "TVA : taux normal de 19,6 % à 20 %, taux intermédiaire de 7 % à 10 % au 1er janvier 2014"
+    lever: "taux d'impôt"
+    instrument: "TVA, taux normal et taux intermédiaire"
+    value_before: "19,6 % (normal) ; 7 % (intermédiaire)"
+    value_after: "20 % (normal) ; 10 % (intermédiaire)"
+    adopted: 2012-12-29
+    effective: 2014-01-01
+    legal_ref: "Loi n° 2012-1510 du 29 décembre 2012 de finances rectificative pour 2012, art. 68"
+    sources:
+      - publisher: "Assemblée nationale (réponse à la question écrite n° 40322, 26 novembre 2013)"
+        url: "https://www.assemblee-nationale.fr/dyn/14/questions/QANR5L14QE40322"
+        figure: "art. 68 de la loi n° 2012-1510 : « le taux normal de TVA de 19,6 % à 20 % et le taux intermédiaire de 7 % à 10 % »"
+      - publisher: "Direction générale des finances publiques (BOFiP, BOI-TVA-LIQ-50-20140204)"
+        url: "https://bofip.impots.gouv.fr/export/pdf/17222"
+        figure: "A compter du 1er janvier 2014 : taux intermédiaire de 10 %, taux normal de 20 % (ancien taux normal de 19,60 %)"
+    notes: "Le taux réduit (5,5 %) n'est pas décrit ici : la source ouverte ne le traite pas."
+
+  - id: bce-taux-directeur-2012
+    episode: "FR:2012-Q1"
+    portee: UE
+    title: "BCE : taux des opérations principales de refinancement de 1,00 % à 0,75 % (juillet 2012)"
+    lever: "politique monétaire"
+    instrument: "Taux des opérations principales de refinancement de la BCE (facilité de dépôt : 0,25 % puis 0,00 %)"
+    value_before: "1,00 % (14 décembre 2011) ; facilité de dépôt 0,25 %"
+    value_after: "0,75 % (11 juillet 2012) ; facilité de dépôt 0,00 %"
+    adopted: 2012-07-05
+    effective: 2012-07-11
+    legal_ref: "Décision du Conseil des gouverneurs de la BCE du 5 juillet 2012"
+    sources:
+      - publisher: "Banque centrale européenne"
+        url: "https://www.ecb.europa.eu/press/pr/date/2012/html/pr120705.en.html"
+        figure: "5 July 2012: decreased by 25 basis points to 0.75%, starting from the operation to be settled on 11 July 2012"
+      - publisher: "Banque centrale européenne"
+        url: "https://www.ecb.europa.eu/stats/policy_and_exchange_rates/key_ecb_interest_rates/html/index.en.html"
+        figure: "Table: 14 Dec 2011 deposit 0.25 / MRO 1.00 ; 11 Jul 2012 deposit 0.00 / MRO 0.75"
+
+  - id: bce-omt-2012
+    episode: "FR:2012-Q1"
+    portee: UE
+    title: "BCE : opérations monétaires sur titres (OMT) sur les marchés secondaires de dette souveraine"
+    lever: "politique monétaire"
+    instrument: "Achats de titres souverains sur le marché secondaire (OMT)"
+    value_before: null
+    value_after: "Titres de maturité de un à trois ans ; aucune limite quantitative fixée ex ante ; liquidité stérilisée ; conditionnalité liée à un programme FESF/MES"
+    adopted: 2012-09-06
+    effective: 2012-09-06
+    legal_ref: "Communiqué de la BCE du 6 septembre 2012, « Technical features of Outright Monetary Transactions »"
+    sources:
+      - publisher: "Banque centrale européenne"
+        url: "https://www.ecb.europa.eu/press/pr/date/2012/html/pr120906_1.en.html"
+        figure: "« No ex ante quantitative limits are set » ; « fully sterilised » ; maturity « between one and three years » ; conditionality tied to an EFSF/ESM programme"
+
+  - id: regle-equilibre-2012
+    episode: "FR:2012-Q1"
+    portee: FR
+    title: "Loi organique de programmation et de gouvernance des finances publiques (règle d'équilibre du TSCG)"
+    lever: "réglementation"
+    instrument: "Règles d'équilibre des finances publiques : orientations pluriannuelles de solde structurel, mécanisme de correction, Haut Conseil des finances publiques"
+    value_before: null
+    value_after: "Loi organique n° 2012-1403 : orientations pluriannuelles de solde structurel, mécanisme de correction, Haut Conseil des finances publiques placé auprès de la Cour des comptes"
+    adopted: 2012-12-17
+    legal_ref: "Loi organique n° 2012-1403 du 17 décembre 2012 ; décisions du Conseil constitutionnel n° 2012-653 DC du 9 août 2012 (TSCG) et n° 2012-658 DC du 13 décembre 2012"
+    sources:
+      - publisher: "Conseil constitutionnel"
+        url: "https://www.conseil-constitutionnel.fr/decision/2012/2012658DC.htm"
+        figure: "Décision n° 2012-658 DC du 13 décembre 2012, loi organique n° 2012-1403 du 17 décembre 2012 ; HCFP « organisme indépendant placé auprès de la Cour des comptes »"
+      - publisher: "Conseil constitutionnel"
+        url: "https://www.conseil-constitutionnel.fr/decision/2012/2012653DC.htm"
+        figure: "Décision n° 2012-653 DC du 9 août 2012 sur le TSCG : des lois organiques encadrant les lois de finances suffisent, sans révision constitutionnelle"
+    notes: "Aucun seuil chiffré de solde structurel n'est repris : les pages ouvertes n'en donnent pas."
+
+  # ── Récession du Covid (2019-2020) ──────────────────────────────────────────
+  - id: pge-2020
+    episode: "FR:2019-Q4"
+    portee: FR
+    title: "Prêts garantis par l'État : encours garanti plafonné à 300 Md€"
+    lever: "autre"
+    instrument: "Garantie de l'État aux prêts consentis aux entreprises par les établissements de crédit"
+    value_before: null
+    value_after: "Garantie de l'État sur les prêts accordés du 16 mars au 31 décembre 2020, encours garanti plafonné à 300 Md€ ; prêts plafonnés à 25 % du chiffre d'affaires annuel"
+    adopted: 2020-03-23
+    legal_ref: "Loi n° 2020-289 du 23 mars 2020 de finances rectificative pour 2020 (garantie : art. 4 du projet de loi, rapport Sénat n° 385)"
+    sources:
+      - publisher: "Sénat"
+        url: "https://www.senat.fr/rap/l19-385/l19-385_mono.html"
+        figure: "garantie de l'État sur les prêts accordés du 16 mars au 31 décembre 2020, « 300 milliards d'euros » au plus (art. 4 du projet)"
+      - publisher: "Cour des comptes"
+        url: "https://www.ccomptes.fr/fr/publications/les-prets-garantis-par-letat"
+        figure: "25 juillet 2022 : 137 Md€ de PGE accordés au 31 décembre 2021, plus de 70 % entre mars et juin 2020 ; plafond de 25 % du chiffre d'affaires"
+      - publisher: "Sénat"
+        url: "https://www.senat.fr/dossiers-legislatifs/lois-promulguees-2020.html"
+        figure: "Loi n° 2020-289 du 23 mars 2020 de finances rectificative pour 2020"
+    notes: "Le plafond de 300 Md€ est une autorisation. Montant accordé à fin 2021 : 137 Md€ (Cour des comptes). Le numéro d'article de la loi (6) vient de l'intitulé des résultats Légifrance, page non ouverte : seul l'article du projet (4) est relu."
+
+  - id: activite-partielle-2020
+    episode: "FR:2019-Q4"
+    portee: FR
+    title: "Activité partielle : allocation de l'État étendue jusqu'à 4,5 Smic"
+    lever: "transfert social"
+    instrument: "Indemnité et allocation d'activité partielle"
+    value_before: "Même indemnité de 70 % du brut ; allocation forfaitaire de l'État couvrant à peu près l'indemnité au niveau du Smic ; durée maximale de 6 mois"
+    value_after: "Indemnité inchangée, 70 % de la rémunération brute (100 % pour les salariés au Smic) ; allocation de l'État couvrant les salaires jusqu'à 4,5 Smic ; durée maximale portée de 6 à 12 mois"
+    adopted: 2020-03-25
+    effective: 2020-03-01
+    estimated_impact: 17.2
+    legal_ref: "Décret n° 2020-325 du 25 mars 2020 ; ordonnance n° 2020-346 du 27 mars 2020 portant mesures d'urgence en matière d'activité partielle"
+    sources:
+      - publisher: "Sénat"
+        url: "https://www.senat.fr/rap/l19-406/l19-40611.html"
+        figure: "« 70 % de la rémunération brute sauf pour les salariés rémunérés au SMIC, indemnisés à 100 % » ; salaires jusqu'à 4,5 SMIC ; demandes à compter du 1er mars 2020 ; coût total pour l'État porté provisoirement à 17,2 Md€"
+    notes: "estimated-impact : crédits de l'État, en Md€, au stade du projet de loi examiné par le Sénat ; ce n'est pas la dépense finale."
+
+  - id: france-relance-2020
+    episode: "FR:2019-Q4"
+    portee: FR
+    title: "France Relance : plan de 100 Md€ annoncé le 3 septembre 2020"
+    lever: "dépense publique"
+    instrument: "Plan de relance (mission budgétaire « Plan de relance » du projet de loi de finances pour 2021)"
+    value_before: null
+    value_after: "Plan de 100 Md€ annoncé le 3 septembre 2020 ; la mission « Plan de relance » en porte un peu plus d'un tiers : 36,4 Md€ en autorisations d'engagement, 22,0 Md€ en crédits de paiement"
+    legal_ref: "Projet de loi de finances pour 2021, mission « Plan de relance » (rapport du Sénat n° 138, 2020-2021)"
+    sources:
+      - publisher: "Sénat"
+        url: "https://www.senat.fr/rap/l20-138-322/l20-138-322_mono.html"
+        figure: "« plan de relance de 100 milliards d'euros » annoncé le 3 septembre 2020 ; mission : 36,4 Md€ en AE et 22,0 Md€ en CP"
+    notes: "Le rapport du Sénat juge le chiffre de 100 Md€ « symbolique » ; la répartition par volet n'est pas reprise (non relue sur une page ouverte)."
+
+  - id: bce-pepp-2020
+    episode: "FR:2019-Q4"
+    portee: UE
+    title: "BCE : programme d'achats d'urgence pandémie (PEPP), 750 Md€"
+    lever: "politique monétaire"
+    instrument: "Programme d'achats d'urgence face à la pandémie (PEPP)"
+    value_before: null
+    value_after: "750 Md€ d'achats, jusqu'à la fin de 2020 au moins"
+    adopted: 2020-03-18
+    effective: 2020-03-18
+    legal_ref: "Décision du Conseil des gouverneurs de la BCE, communiqué du 18 mars 2020"
+    sources:
+      - publisher: "Banque centrale européenne"
+        url: "https://www.ecb.europa.eu/press/pr/date/2020/html/ecb.pr200318_1~3949d6f266.en.html"
+        figure: "ECB announces €750 billion Pandemic Emergency Purchase Programme (PEPP), purchases until the end of 2020"
+
+  - id: next-generation-eu-2020
+    episode: "FR:2019-Q4"
+    portee: UE
+    title: "NextGenerationEU : 750 Md€ (prix de 2018), accord politique du 21 juillet 2020"
+    lever: "dépense publique"
+    instrument: "NextGenerationEU et Facilité pour la reprise et la résilience"
+    value_before: null
+    value_after: "750 Md€ aux prix de 2018 (806,9 Md€ aux prix courants) ; Facilité pour la reprise et la résilience : 723,8 Md€ (385,8 Md€ de prêts, 338 Md€ de subventions)"
+    adopted: 2020-07-21
+    legal_ref: "Accord politique du Conseil européen du 21 juillet 2020"
+    sources:
+      - publisher: "Commission européenne"
+        url: "https://commission.europa.eu/strategy-and-policy/recovery-plan-europe_en"
+        figure: "« It amounts to €750 billion in 2018 prices » ; €806.9 billion in current prices ; political agreement 21 July 2020 ; RRF €723.8 billion"
+
+  # ── Récession 2026 ──────────────────────────────────────────────────────────
+  - id: bce-hausses-2026
+    episode: "FR:2026-Q1"
+    portee: UE
+    title: "BCE : facilité de dépôt de 2,00 % à 2,75 % en trois hausses (juin, septembre, décembre 2026)"
+    lever: "politique monétaire"
+    instrument: "Taux directeurs de la BCE (facilité de dépôt, opérations principales de refinancement)"
+    value_before: "2,00 % (facilité de dépôt) ; 2,15 % (opérations principales), jusqu'au 16 juin 2026"
+    value_after: "2,75 % ; 2,90 % à compter du 23 décembre 2026 (2,25 % le 17 juin, 2,50 % le 16 septembre)"
+    adopted: 2026-06-11
+    effective: 2026-06-17
+    legal_ref: "Décisions du Conseil des gouverneurs de la BCE (communiqué du 11 juin 2026)"
+    sources:
+      - publisher: "Banque centrale européenne"
+        url: "https://www.ecb.europa.eu/press/pr/date/2026/html/ecb.mp260611~4d41bd5e83.en.html"
+        figure: "11 June 2026: raise the three key ECB interest rates by 25 basis points ; deposit facility 2.25 % from 17 June 2026"
+      - publisher: "Banque centrale européenne"
+        url: "https://www.ecb.europa.eu/stats/policy_and_exchange_rates/key_ecb_interest_rates/html/index.en.html"
+        figure: "Table: 17 Jun 2026 2.25/2.40 ; 16 Sep 2026 2.50/2.65 ; 23 Dec 2026 2.75/2.90 ; 11 Jun 2025 2.00/2.15"
+    notes: "La dernière hausse (2,75 %) entre en vigueur le 23 décembre 2026, jour du contrôle. Date d'adoption : celle de la première hausse ; les dates de décision des deux suivantes n'ont pas été relues."
+
+  - id: lf-2026-surtaxe-is
+    episode: "FR:2026-Q1"
+    portee: FR
+    title: "Loi de finances pour 2026 : surtaxe d'impôt sur les sociétés reconduite"
+    lever: "taux d'impôt"
+    instrument: "Surtaxe d'impôt sur les sociétés"
+    value_before: null
+    value_after: "Reconduite pour 2026"
+    adopted: 2026-02-19
+    legal_ref: "Loi n° 2026-103 du 19 février 2026 de finances pour 2026 ; décision du Conseil constitutionnel n° 2026-901 DC du 19 février 2026"
+    sources:
+      - publisher: "Sénat"
+        url: "https://www.senat.fr/travaux-parlementaires/textes-legislatifs/la-loi-en-clair/projet-de-loi-de-finances-pour-2026.html"
+        figure: "Loi n° 2026-103 du 19 février 2026 ; surtaxe d'impôt sur les sociétés reconduite, montant « doublé par rapport au texte initial » (4 milliards d'euros dans le texte initial) ; adoption définitive le 2 février 2026 (art. 49.3)"
+      - publisher: "Conseil constitutionnel"
+        url: "https://www.conseil-constitutionnel.fr/decision/2026/2026901DC.htm"
+        figure: "Décision n° 2026-901 DC du 19 février 2026, loi de finances pour 2026"
+    notes: "Taux avant/après non relus sur une page ouverte : laissés vides. Montant final non donné par la source : les 4 Md€ sont ceux du projet initial, doublés ensuite."
+
+  - id: prime-carburant-2026
+    episode: "FR:2026-Q1"
+    portee: FR
+    title: "Prime carburant versée par l'employeur : de 300 à 600 euros, sans impôt ni cotisations"
+    lever: "cotisations"
+    instrument: "Prime carburant versée au salarié par son employeur"
+    value_before: "300 euros"
+    value_after: "600 euros, sans fiscalité, sans cotisations sociales, sans conditions"
+    legal_ref: "Non indiquée par la source (Insee, Note de conjoncture, rédaction achevée le 16 juin 2026)"
+    sources:
+      - publisher: "Insee"
+        url: "https://www.insee.fr/fr/statistiques/fichier/9007948/ndc-juin-2026.pdf"
+        figure: "la prime carburant « passe de 300 à 600 euros, sans fiscalité, sans cotisations sociales, sans conditions »"
+    notes: "Date d'adoption et d'entrée en vigueur : non données par la source, laissées vides."
+
+  - id: aide-grands-rouleurs-2026
+    episode: "FR:2026-Q1"
+    portee: FR
+    title: "Aide « grands rouleurs » de 100 euros, 3 millions de ménages visés"
+    lever: "transfert social"
+    instrument: "Aide « grands rouleurs »"
+    value_before: null
+    value_after: "100 euros par ménage, versés à trois millions de ménages dès le mois de juin 2026 (versement prévu au moment de la rédaction)"
+    legal_ref: "Non indiquée par la source (Insee, Note de conjoncture, rédaction achevée le 16 juin 2026)"
+    sources:
+      - publisher: "Insee"
+        url: "https://www.insee.fr/fr/statistiques/fichier/9007948/ndc-juin-2026.pdf"
+        figure: "l'aide « grands rouleurs » de 100 euros qui serait versée à trois millions de ménages dès le mois de juin"
+    notes: "Formulation au conditionnel dans la source : versement non constaté ici."
+
+  - id: smic-revalorisation-2026
+    episode: "FR:2026-Q1"
+    portee: FR
+    title: "Smic : revalorisation automatique de 2,4 % début juin 2026"
+    lever: "réglementation"
+    instrument: "Revalorisation automatique du Smic en cours d'année"
+    value_before: null
+    value_after: "+2,4 % au 1er juin 2026"
+    effective: 2026-06-01
+    legal_ref: "Revalorisation automatique (Insee, Note de conjoncture, rédaction achevée le 16 juin 2026)"
+    sources:
+      - publisher: "Insee"
+        url: "https://www.insee.fr/fr/statistiques/fichier/9007948/ndc-juin-2026.pdf"
+        figure: "le Smic a été automatiquement revalorisé en cours d'année : il a augmenté de 2,4 % début juin ; « la revalorisation anticipée du Smic au 1er juin 2026 »"
+
+chocs:
+  - id: marches-financiers-2008
+    episode: "FR:2008-Q2"
+    genre: financier
+    episode_type: "crise financière"
+    title: "Marchés financiers : faillite de Lehman Brothers et marché interbancaire paralysé (septembre-octobre 2008)"
+    period: "2008-Q3"
+    source_date: 2008-10-15
+    sources:
+      - publisher: "Sénat"
+        url: "https://www.senat.fr/rap/l08-023/l08-023_mono.html"
+        figure: "Rapport n° 23 du 15 octobre 2008 : Lehman Brothers « faire faillite le 16 septembre 2008 » ; système bancaire « figé » en septembre et octobre 2008"
+      - publisher: "Banque centrale européenne"
+        url: "https://www.ecb.europa.eu/press/pr/date/2008/html/pr081008.en.html"
+        figure: "8 October 2008 : baisse coordonnée avec cinq banques centrales ; liquidité fournie « to reduce strains in financial markets »"
+
+  - id: dettes-souveraines-2012
+    episode: "FR:2012-Q1"
+    genre: financier
+    episode_type: "crise financière"
+    title: "Zone euro : fortes tensions sur les marchés de dette (constats de la BCE, mai 2010 puis août 2012)"
+    period: "2010-Q2"
+    source_date: 2010-05-10
+    sources:
+      - publisher: "Banque centrale européenne"
+        url: "https://www.ecb.europa.eu/press/pr/date/2010/html/pr100510.en.html"
+        figure: "10 May 2010: measures to address severe tensions in financial markets"
+      - publisher: "Banque centrale européenne"
+        url: "https://www.ecb.europa.eu/press/pressconf/2012/html/is120802.en.html"
+        figure: "2 August 2012 : « Exceptionally high risk premia are observed in government bond prices in several countries » ; « financial fragmentation »"
+
+  - id: covid-2020
+    episode: "FR:2019-Q4"
+    genre: sanitaire
+    episode_type: "choc externe"
+    title: "Épidémie de Covid-19 : arrêt des activités non essentielles à partir de la mi-mars 2020"
+    period: "2020-Q1"
+    source_date: 2020-04-30
+    sources:
+      - publisher: "Insee"
+        url: "https://www.insee.fr/fr/statistiques/4485632"
+        figure: "Informations rapides n° 107, 30 avril 2020 : PIB –5,8 % au premier trimestre 2020 ; « l'arrêt des activités non essentielles dans le contexte de la mise en place du confinement à partir de la mi-mars »"
+
+  - id: energie-proche-orient-2026
+    episode: "FR:2026-Q1"
+    genre: énergétique
+    episode_type: "choc d'inflation"
+    title: "Guerre au Proche-Orient : prix de l'énergie en hausse, blocage du détroit d'Ormuz (2026)"
+    period: "2026-Q1"
+    source_date: 2026-03-19
+    sources:
+      - publisher: "Banque centrale européenne"
+        url: "https://www.ecb.europa.eu/press/pr/date/2026/html/ecb.mp260319%7E3057739775.en.html"
+        figure: "19 March 2026 : « energy prices will be higher owing to the war in the Middle East » ; incidence « material » sur l'inflation à court terme"
+      - publisher: "Insee"
+        url: "https://www.insee.fr/fr/statistiques/fichier/9007948/ndc-juin-2026.pdf"
+        figure: "Note de conjoncture, rédaction achevée le 16 juin 2026 : guerre déclenchée fin février ; blocage du détroit d'Ormuz ; production mondiale d'environ 12 % plus basse ; cours au-delà de 110 $ fin avril, environ 85 $ mi-juin contre environ 60 $ fin 2025"
+
+sans_type: []
+# Non trouvés, laissés en blanc : choc commercial (droits de douane, commerce mondial) et choc énergétique de 2008 ou de 2012 :
+# aucune source officielle datée ouverte pour ces chocs.

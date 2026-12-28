@@ -1,0 +1,6 @@
+"editeur";"siret";"forme_juridique";"departement";"type_de_presse";"nom_du_titre_de_presse";"statut_inscription";"demande_en_cours";"date_depot_derniere_demande";"numero_cppap";"date_expiration_inscription";"date_derniere_decision";"qualification";"regime_derogatoire";"ajl";"url_spel";"categorie_publication";"sous_categorie_publication"
+"SOCIETE DU QUOTIDIEN TEST";"12345678900019";"SA";"75";"Publication imprimée";"Le Quotidien Test";"Inscrit";"";"";"0123 C 45678";"2031-01-01";"2026-01-01";"IPG";"Non";"Non";"";"Information générale et politique";""
+"AUTRE EDITEUR";"98765432100011";"SARL";"69";"Publication imprimée";"La Gazette Locale";"Inscrit";"";"";"0124 C 11111";"2031-01-01";"2026-01-01";"";"Non";"Non";"";"";""
+"HOMONYME UN";"";"SARL";"69";"Publication imprimée";"Site Pur";"Inscrit";"";"";"0125 C 22222";"2031-01-01";"2026-01-01";"";"Non";"Non";"";"";""
+"HOMONYME DEUX";"";"SARL";"13";"Service de presse en ligne";"Site Pur";"Inscrit";"";"";"0126 W 33333";"2031-01-01";"2026-01-01";"";"Non";"Non";"https://www.site-pur.example";"";""
+"RADIATION";"11111111100011";"SARL";"13";"Publication imprimée";"Ancien Titre";"Non Inscrit";"";"";"0127 C 44444";"2020-01-01";"2019-01-01";"";"";"";"";"";""

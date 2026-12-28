@@ -1,0 +1,59 @@
+# The data house, once a week: the tables that link our sources (organisations, money, places, decisions, ownership), checked, then put
+# in the public store. The leads (« pistes ») are only COUNTED here, per rule: they are never published (the service computes them on
+# its own server, from these public tables, and answers only with a key). No pod write.
+# The run fails, and GitHub mails the owner, when a check fails or a table would lose over 5 % of its rows.
+# Light on minutes: only the 5 small sources it needs, no build of the whole warehouse, no cache to restore.
+# Its tests and its rule files are checked by the shared `tests` workflow, on every pull request: nothing runs here for a pull request.
+# A manual run is a dry run unless asked.
+name: maison
+on:
+  schedule:
+    - cron: "37 5 * * 1"   # Monday morning: after Sunday's contracts and map, which this reads from the store
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Build and check, but publish nothing"
+        type: boolean
+        default: true
+permissions:
+  contents: read
+env:
+  UV_FROZEN: "1"
+jobs:
+  semaine:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40   # reads the GLEIF copies (about 580 MB) as a stream, like the ownership job
+    environment: publication   # holds BLOB_READ_WRITE_TOKEN; limited to the main branch
+    concurrency:
+      group: maison
+    defaults:
+      run: { shell: bash }
+    env:
+      DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+      SILLAGE_DATA_URL: ${{ vars.SILLAGE_DATA_URL }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false }
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+        with: { enable-cache: true, cache-dependency-glob: uv.lock }
+      # One source at a time, one request at a time. The first names (to spot a person in a title) are the same file as for the contracts.
+      - name: Collect the sources the house reads from files
+        run: |
+          for source in de-minimis ademe jaune-assos agora rne-conseillers-municipaux; do
+            uv run --no-dev sillage collect "$source" || uv run --no-dev sillage collect "$source"
+          done
+      - name: Read who controls whom, and which company directs which (the GLEIF copies, about 580 MB, read as a stream)
+        run: uv run --no-dev sillage propriete
+      - name: Build the tables and check them
+        run: uv run --no-dev sillage maison --from-store --register sirene --propriete out/maison/propriete.parquet 2>&1 | tee maison-report.txt
+      - name: Count the leads per rule (counts only, no name)
+        run: |
+          uv run --no-dev sillage pistes | tee pistes-comptes.txt
+          { echo '### Pistes par règle (nombres seulement)'; echo '```'; cat pistes-comptes.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Publish the tables (never the leads)
+        env:
+          BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}
+        run: |
+          flags=()
+          if [ "$DRY_RUN" = "true" ]; then flags+=(--dry-run); fi
+          uv run --no-dev sillage publish-maison "${flags[@]}"

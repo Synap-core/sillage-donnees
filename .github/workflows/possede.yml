@@ -1,0 +1,46 @@
+# "Qui possède la France ?", the overview, every week: three Eurostat datasets (shares by holder sector, distributed income,
+# foreign-controlled enterprises) and the figures read by hand (curated/possede-references.yaml) -> checks -> the public
+# store (possede.json, its own group). No pod write, no AI. A weekly run does not make a yearly source fresher: each
+# source says its own date in the file. A new Bulletin of the Banque de France or Focus of the Insee is typed by hand into
+# the curated file, in a pull request. The run fails when a source does not answer, changes shape, or a check fails.
+# A pull request that touches these files does everything but publish (no secret). Its unit tests are run by the shared `tests` workflow.
+name: possede
+on:
+  schedule:
+    - cron: "31 2 * * 3"
+  pull_request:
+    paths: [".github/workflows/possede.yml", "src/sillage/possede.py", "contract/possede.ts", "curated/possede-references.yaml", "pyproject.toml", "uv.lock"]
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Collect, derive and check, but publish nothing"
+        type: boolean
+        default: true
+permissions:
+  contents: read
+env:
+  UV_FROZEN: "1"
+concurrency:
+  group: possede-${{ github.event_name == 'pull_request' && github.ref || 'publication' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8   # about a minute
+    environment: ${{ github.event_name == 'pull_request' && 'verification' || 'publication' }}   # only `publication` holds the store's secret
+    env:
+      DRY_RUN: ${{ github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.dry_run) }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false }
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+        with: { enable-cache: true, cache-dependency-glob: uv.lock }
+      - run: uv run --no-dev sillage possede
+      - name: Publish to the public store
+        env:
+          BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}
+          SILLAGE_DATA_URL: ${{ vars.SILLAGE_DATA_URL }}
+        run: |
+          flags=(--only possede)
+          if [ "$DRY_RUN" = "true" ]; then flags+=(--dry-run); fi
+          uv run --no-dev sillage publish "${flags[@]}"

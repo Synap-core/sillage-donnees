@@ -1,0 +1,65 @@
+id = "dependance-fournisseur"
+titre = "Un acheteur public achète presque tout à un seul fournisseur, dans un domaine"
+cherche = "Un acheteur dont la quasi-totalité des contrats à montant fiable, dans un domaine d'achat, va à une seule entreprise ou à un seul groupe, alors qu'il en a employé plusieurs autres."
+besoin = ["argent"]
+explications = [
+  "Un fournisseur local unique ou un monopole de fait (eau, énergie, transport, logiciel propre à un métier).",
+  "Un marché long ou un accord-cadre dont les commandes sont passées une à une : le fournisseur est choisi une fois, pas à chaque commande.",
+  "Un achat groupé par une centrale d'achat, où l'acheteur ne choisit pas lui-même : si le fournisseur est une centrale d'achat, c'est son rôle.",
+  "Une société publique locale ou une filiale de l'acheteur : la commande lui est confiée sans mise en concurrence, c'est permis.",
+  "Un produit sans équivalent (médicament sous brevet, logiciel propre à un métier).",
+  "Une petite part des achats seulement est visible ici : les montants plafonds et les accords-cadres ne sont pas additionnés.",
+]
+phrase = "{acheteur_nom} a placé {part_pct} de ses contrats à montant fiable du domaine {domaine} ({total_fr} euros, {contrats} contrats, {fournisseurs} fournisseurs) chez {fournisseur_nom}, dont {top_contrats} contrats répartis sur {top_annees} années."
+
+sql = """
+WITH d AS (
+  SELECT a.payeur_siren, a.domaine, a.annee, coalesce(g.groupe, a.receveur_siren) AS entite, any_value(g.groupe_nom) AS groupe_nom,
+         sum(a.montant_fiable) AS m, sum(a.lignes) AS n, sum(a.lignes - a.lignes_non_additionnees) AS nf
+  FROM argent a LEFT JOIN groupes g ON g.siren = a.receveur_siren
+  WHERE a.titre = 'contrat' AND a.payeur_siren IS NOT NULL AND a.receveur_siren IS NOT NULL AND a.domaine IS NOT NULL
+  GROUP BY ALL),
+e AS (SELECT payeur_siren, domaine, entite, any_value(groupe_nom) AS groupe_nom, sum(m) AS m, sum(n) AS n, sum(nf) AS nf, count(DISTINCT CASE WHEN nf > 0 THEN annee END) AS annees FROM d GROUP BY ALL),
+t AS (SELECT payeur_siren, domaine, sum(m) AS total, sum(n) AS contrats, count(*) AS fournisseurs, max(m) AS top_m,
+             arg_max(entite, m) AS top, arg_max(groupe_nom, m) AS top_groupe_nom, arg_max(nf, m) AS top_contrats, arg_max(annees, m) AS top_annees FROM e GROUP BY ALL)
+SELECT t.payeur_siren || '|' || t.domaine AS cle, t.payeur_siren AS siren, NULL::VARCHAR AS lieu,
+       coalesce(o.nom, 'Un acheteur public') AS acheteur_nom, t.domaine, t.total, t.contrats, t.fournisseurs, t.top_contrats, t.top_annees,
+       t.top_m / t.total AS part, t.top AS fournisseur_siren,
+       coalesce(t.top_groupe_nom, f.nom, 'une entreprise non nommée') AS fournisseur_nom
+FROM t LEFT JOIN organisations o ON o.siren = t.payeur_siren LEFT JOIN organisations f ON f.siren = t.top
+WHERE t.total >= $total_min AND t.contrats >= $contrats_min AND t.fournisseurs >= $fournisseurs_min AND t.top_m / t.total >= $part_min
+  AND t.top_contrats >= $contrats_top_min AND t.top_annees >= $annees_min
+"""
+preuves = """
+SELECT p.cle, json_object('table', 'argent', 'payeur_siren', a.payeur_siren, 'receveur_siren', a.receveur_siren, 'annee', a.annee,
+                          'domaine', a.domaine, 'contrats', a.lignes, 'montant_fiable', a.montant_fiable,
+                          'voir', '/v1/contrats?acheteur=' || a.payeur_siren || '&titulaire=' || a.receveur_siren)::VARCHAR AS ligne,
+       adresse_source(a.source) AS adresse
+FROM pistes p JOIN argent a ON a.payeur_siren = p.siren AND a.domaine = split_part(p.cle, '|', 2) AND a.titre = 'contrat'
+WHERE a.receveur_siren = p.fournisseur_siren OR a.receveur_siren IN (SELECT siren FROM groupes WHERE groupe = p.fournisseur_siren)
+ORDER BY a.montant_fiable DESC
+"""
+
+[seuils.part_min]
+valeur = 0.9
+origine = "choix de Sillage : au moins 9 euros sur 10. À 0,8 la règle rend trois fois plus de situations, presque toutes explicables par un petit marché."
+
+[seuils.total_min]
+valeur = 2000000
+origine = "choix de Sillage : en dessous de 2 millions d'euros, un seul gros contrat suffit à faire la part."
+
+[seuils.contrats_min]
+valeur = 20
+origine = "choix de Sillage : en dessous de 20 contrats, une part élevée peut venir du hasard."
+
+[seuils.fournisseurs_min]
+valeur = 5
+origine = "choix de Sillage : au moins 5 fournisseurs différents dans le domaine chez cet acheteur, pour que d'autres choix aient existé."
+
+[seuils.contrats_top_min]
+valeur = 5
+origine = "choix de Sillage, après lecture à la main : sans lui, la règle ne voit que des acheteurs qui ont passé UN gros contrat (10 sur 10 lus). Il faut au moins 5 contrats à montant fiable chez ce fournisseur."
+
+[seuils.annees_min]
+valeur = 2
+origine = "choix de Sillage : le fournisseur a au moins un contrat à montant fiable sur deux années différentes, pas une seule fois."

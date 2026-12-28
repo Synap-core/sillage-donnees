@@ -1,0 +1,82 @@
+# Pages of the site that need no pod: how the Assembly groups voted (every day), the Radar of Bordeaux (every Monday),
+# public aid to the press (the 3rd of each month; the Ministry adds a year at a time). Source -> checks -> the public store. The run fails,
+# and GitHub mails the owner, when a source cannot be read, a check fails or the new file would hold less than the published one.
+# Times are apart from the other workflows: they all rewrite the same current.json. A pull request does a dry run (no secret).
+# Logs are public: the checks of these pages withhold examples when they fail (src/sillage/sobre.py), so no name reaches a log.
+name: pages
+on:
+  schedule:
+    - cron: "37 3 * * *"    # votes
+    - cron: "23 5 * * 1"    # Radar, Mondays
+    - cron: "7 6 3 * *"     # press aid
+  pull_request:
+    paths: [".github/workflows/pages.yml", "src/sillage/votes.py", "src/sillage/aides_presse.py", "src/sillage/radar.py", "src/sillage/biens.py",
+            "src/sillage/pages.py", "src/sillage/personnes.py", "src/sillage/models_pages.py", "src/sillage/sobre.py", "contract/votes.ts", "contract/aides-presse.ts", "contract/pages.ts",
+            "curated/aides-presse-noms-verifies.yaml", "pyproject.toml", "uv.lock"]
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Collect and check, publish nothing"
+        type: boolean
+        default: true
+permissions:
+  contents: read
+env:
+  UV_FROZEN: "1"
+concurrency:
+  group: pages-${{ github.event_name == 'pull_request' && github.ref || 'publication' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  page:
+    strategy:
+      fail-fast: false
+      max-parallel: 1   # all rewrite current.json
+      matrix:
+        include:
+          - group: votes
+            cron: "37 3 * * *"
+            sources: an-scrutins an-acteurs
+            command: votes
+          # Deliberations of the city and of the Métropole, national directory of elected officials (first names, to spot a
+          # person's name; the mayors, to cross-check), premises of legal persons. `sillage radar` runs every check of the
+          # sources (columns, counts, mayor cross-check) and `sillage pages` every check of the page, privacy included.
+          - group: radar
+            cron: "23 5 * * 1"
+            sources: bordeaux-deliberations bordeaux-metropole-deliberations rne-conseillers-municipaux rne-conseillers-communautaires rne-maires biens-personnes-morales
+            command: pages --only radar
+            gate: radar
+          - group: aides-presse
+            cron: "7 6 3 * *"
+            sources: aides-presse-titres aides-presse-groupes rne-conseillers-municipaux   # the last: first names, to spot a person's name
+            command: aides-presse
+    name: ${{ matrix.group }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15   # 1 to 3 minutes in practice
+    environment: ${{ github.event_name == 'pull_request' && 'verification' || 'publication' }}   # only `publication` holds the store's secret
+    env:
+      DRY_RUN: ${{ github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.dry_run) }}
+      DUE: ${{ github.event_name != 'schedule' || github.event.schedule == matrix.cron }}
+    defaults:
+      run: { shell: bash }
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        if: env.DUE == 'true'
+        with: { persist-credentials: false }
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+        if: env.DUE == 'true'
+        with: { enable-cache: true, cache-dependency-glob: uv.lock }
+      - name: Collect and check
+        if: env.DUE == 'true'
+        run: |
+          for s in ${{ matrix.sources }}; do uv run --no-dev sillage collect "$s"; done
+          if [ -n "${{ matrix.gate }}" ]; then uv run --no-dev sillage ${{ matrix.gate }}; fi
+          uv run --no-dev sillage ${{ matrix.command }}
+      - name: Publish to the public store
+        if: env.DUE == 'true'
+        env:
+          BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}
+          SILLAGE_DATA_URL: ${{ vars.SILLAGE_DATA_URL }}
+        run: |
+          flags=(--only ${{ matrix.group }})
+          if [ "$DRY_RUN" = "true" ]; then flags+=(--dry-run); fi
+          uv run --no-dev sillage publish "${flags[@]}"

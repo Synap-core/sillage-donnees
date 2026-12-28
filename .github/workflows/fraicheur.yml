@@ -1,0 +1,38 @@
+# The watcher, every day: reads the published store and fails, with a clear sentence in French, when a file of the site is
+# older than the delay declared for its group (src/sillage/fraicheur.py, the only place the delays are written).
+# GitHub then mails the owner. Nothing is written to the store or any pod: it only reads, with no secret. The table of the day
+# (group, last update, rhythm, status) is kept two weeks as an artifact: it is public data.
+name: fraicheur
+on:
+  schedule:
+    - cron: "47 12 * * *"   # after the daily jobs (votes 03:37, medias 04:43) and the Monday Radar (05:23)
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  UV_FROZEN: "1"
+concurrency:
+  group: fraicheur
+  cancel-in-progress: true
+jobs:
+  veilleur:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5   # about a minute
+    defaults:
+      run: { shell: bash }
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false }
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+        with: { enable-cache: true, cache-dependency-glob: uv.lock }
+      - name: Compare each published file to its delay
+        env:
+          SILLAGE_DATA_URL: ${{ vars.SILLAGE_DATA_URL }}
+        run: uv run --no-dev sillage fraicheur
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: ${{ !cancelled() }}
+        with:
+          name: fraicheur
+          path: out/pages/fraicheur.json
+          if-no-files-found: ignore
+          retention-days: 14

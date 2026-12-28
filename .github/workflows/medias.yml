@@ -1,0 +1,104 @@
+# Sillage Médias, every day: the feeds of the OPEN outlets (panel.yaml, `access: ouvert`; metadata only) -> checks -> the Médias page and the
+# daily counts of articles in the public store. Runs without anyone's computer, and without a PR.
+# Public repository: this workflow reads and publishes public tables only. It writes nothing to any pod and keeps no file that names a person
+# (ownership of the outlets and fact-checks are made by the private repository that writes to the pod, from this public code).
+# Topics are not computed while fewer than sujets.MIN_PANEL outlets are open. If that changes, bring back `--group embed` and `sillage medias-modele`: the run fails loudly without them.
+# The run fails, and GitHub mails the owner, when a check fails or no feed can be read. A single dead feed is a warning.
+# The daily counts (per day, outlet and category: no title, no address) are kept in the public store, not only in the cache below,
+# which GitHub clears after 7 days without a read: the store is the memory, the cache is a working copy.
+# A pull request that touches this file or the Médias collectors does a dry run (no secret, nothing published).
+name: medias
+on:
+  schedule:
+    - cron: "43 4 * * *"
+  pull_request:
+    paths: [".github/workflows/medias.yml", "src/sillage/medias/**", "src/sillage/pages.py", "src/sillage/publish.py", "pyproject.toml", "uv.lock"]
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Print what would be written, write nothing"
+        type: boolean
+        default: true
+      retrait:
+        description: "Once, after outlets are withdrawn from the panel: take them out of the published files (no effect afterwards)"
+        type: boolean
+        default: false
+permissions:
+  contents: read
+env:
+  UV_FROZEN: "1"
+concurrency:
+  group: medias-${{ github.event_name == 'pull_request' && github.ref || 'publication' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+defaults:
+  run:
+    shell: bash
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15   # 2 to 3 minutes in practice; 13 on the first run, with an empty cache
+    environment: ${{ github.event_name == 'pull_request' && 'verification' || 'publication' }}   # only `publication` holds the store's secret
+    env:
+      DRY_RUN: ${{ github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.dry_run) }}
+      # A pull request writes nothing: it always tries the withdrawal, which does nothing when there is none.
+      RETRAIT: ${{ github.event_name == 'pull_request' || inputs.retrait == true }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false }
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+        with: { enable-cache: true, cache-dependency-glob: uv.lock }
+
+      # Feeds only list recent items: the outlet pages (7 days) and the daily counts need the articles of the previous runs.
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: data/medias
+          key: medias-articles-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: medias-articles-
+      - name: Read the feeds of the open outlets
+        id: flux
+        run: |
+          uv run --no-dev sillage medias-flux 2>&1 | tee flux.log
+          sed -n 's/^  FAILED /::warning title=Feed not read::/p' flux.log
+      - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        if: ${{ !cancelled() && steps.flux.outcome == 'success' && env.DRY_RUN == 'false' }}
+        with:
+          path: data/medias
+          key: medias-articles-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Date of the run
+        id: day
+        if: ${{ !cancelled() }}
+        run: echo "day=$(date -u +%F)" >> "$GITHUB_OUTPUT"
+      # The run log holds feed addresses, counts and errors: no title, no name. Kept two weeks.
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: ${{ !cancelled() && steps.flux.outcome == 'success' }}
+        with:
+          name: medias-flux-${{ steps.day.outputs.day }}-${{ github.run_attempt }}
+          path: out/runs/*medias-flux*.json
+          if-no-files-found: error
+          retention-days: 14
+
+      # Never cache or upload data/raw: it can name natural persons. The page and the counts below read the feeds' store only.
+      - name: Médias page to the public store
+        if: ${{ !cancelled() && steps.flux.outcome == 'success' }}
+        env:
+          BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}
+          SILLAGE_DATA_URL: ${{ vars.SILLAGE_DATA_URL }}
+        run: |
+          uv run --no-dev sillage pages --only medias
+          flags=(--only medias)
+          if [ "$RETRAIT" = "true" ]; then flags+=(--retrait); fi
+          if [ "$DRY_RUN" = "true" ]; then flags+=(--dry-run); fi
+          uv run --no-dev sillage publish "${flags[@]}"
+      # The memory of the daily counts: the published file plus today's days, never fewer. A lost cache of articles
+      # cannot erase the past (a warning says it). Counts only: it republishes no article.
+      - name: Daily counts to the public store
+        if: ${{ !cancelled() && steps.flux.outcome == 'success' }}
+        env:
+          BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}
+          SILLAGE_DATA_URL: ${{ vars.SILLAGE_DATA_URL }}
+        run: |
+          count=(); flags=(--only medias-historique)
+          if [ "$RETRAIT" = "true" ]; then count+=(--retrait); flags+=(--retrait); fi
+          uv run --no-dev sillage medias-historique "${count[@]}"
+          if [ "$DRY_RUN" = "true" ]; then flags+=(--dry-run); fi
+          uv run --no-dev sillage publish "${flags[@]}"

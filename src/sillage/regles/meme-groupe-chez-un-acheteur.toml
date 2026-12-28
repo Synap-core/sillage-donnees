@@ -1,0 +1,45 @@
+id = "meme-groupe-chez-un-acheteur"
+titre = "Plusieurs titulaires d'un même acheteur appartiennent au même groupe"
+cherche = "Un acheteur public dont plusieurs entreprises titulaires de contrats ont la même société mère, avec une part importante des contrats à montant fiable."
+besoin = ["argent", "propriete"]
+explications = [
+  "Les grands groupes de travaux ou de services ont une filiale par région ou par métier : chacune répond seule aux appels d'offres, c'est ordinaire.",
+  "Les filiales peuvent avoir gagné des marchés différents, à des dates différentes, par des procédures ouvertes à tous.",
+  "Le lien de propriété vient d'un registre qui peut dater : une filiale rachetée récemment peut ne pas y figurer.",
+  "Les montants plafonds et les accords-cadres ne sont pas additionnés.",
+]
+phrase = "{acheteur_nom} a confié {contrats} contrats à montant fiable ({total_fr} euros, {part_pct} de ce que l'acheteur place) à {societes} sociétés du groupe {groupe_nom} ({groupe_pays})."
+
+sql = """
+WITH d AS (SELECT a.payeur_siren, g.groupe, any_value(g.groupe_nom) AS groupe_nom, any_value(g.groupe_pays) AS groupe_pays,
+                  count(DISTINCT a.receveur_siren) AS societes, sum(a.montant_fiable) AS total, sum(a.lignes) AS contrats
+           FROM argent a JOIN groupes g ON g.siren = a.receveur_siren
+           WHERE a.titre = 'contrat' AND a.payeur_siren IS NOT NULL GROUP BY a.payeur_siren, g.groupe),
+t AS (SELECT payeur_siren, sum(montant_fiable) AS total FROM argent WHERE titre = 'contrat' AND payeur_siren IS NOT NULL GROUP BY 1)
+SELECT d.payeur_siren || '|' || d.groupe AS cle, d.payeur_siren AS siren, NULL::VARCHAR AS lieu, coalesce(o.nom, 'Un acheteur public') AS acheteur_nom,
+       d.groupe, coalesce(d.groupe_nom, 'non connu') AS groupe_nom, coalesce(d.groupe_pays, 'pays non connu') AS groupe_pays, d.societes, d.contrats,
+       d.total, d.total / t.total AS part
+FROM d JOIN t USING (payeur_siren) LEFT JOIN organisations o ON o.siren = d.payeur_siren
+WHERE d.societes >= $societes_min AND d.total >= $total_min AND d.total / t.total >= $part_min
+"""
+preuves = """
+SELECT p.cle, json_object('table', 'argent', 'payeur_siren', a.payeur_siren, 'receveur_siren', a.receveur_siren, 'groupe', g.groupe, 'annee', a.annee,
+                          'contrats', a.lignes, 'montant_fiable', a.montant_fiable,
+                          'voir', '/v1/contrats?acheteur=' || a.payeur_siren || '&titulaire=' || a.receveur_siren)::VARCHAR AS ligne,
+       adresse_source(a.source) AS adresse
+FROM pistes p JOIN groupes g ON g.groupe = p.groupe
+JOIN argent a ON a.payeur_siren = p.siren AND a.receveur_siren = g.siren AND a.titre = 'contrat'
+ORDER BY a.montant_fiable DESC
+"""
+
+[seuils.societes_min]
+valeur = 3
+origine = "choix de Sillage : au moins 3 sociétés du groupe chez le même acheteur. Avec 2, presque tout grand groupe y entre."
+
+[seuils.part_min]
+valeur = 0.3
+origine = "choix de Sillage : le groupe reçoit au moins 30 % des contrats à montant fiable de l'acheteur."
+
+[seuils.total_min]
+valeur = 1000000
+origine = "choix de Sillage : au moins 1 million d'euros à montant fiable chez cet acheteur."

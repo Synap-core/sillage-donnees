@@ -1,0 +1,57 @@
+# Names that `sillage aides-presse` withheld because they could name a natural person (a first name next to a
+# capitalised word, a civility, a family word), and that a human has read and found to be a company, a title or a group.
+# The run writes the doubtful names it met to out/pages/aides-presse-a-verifier.json: add an entry here only after
+# reading the official page of that title or company. Until then the name is not published (its amounts stay in totals).
+# An entry is the name exactly as the source writes it.
+names:
+  - name: "CHARLIE HEBDO / charliehebdo.fr"
+    reviewed: "2026-12-24"
+    why: "titre de presse, pas un nom de personne"
+  - name: "CLARA MAGAZINE"
+    reviewed: "2026-12-24"
+    why: "titre de presse, pas un nom de personne"
+  - name: "J'AIME LIRE MAX"
+    reviewed: "2026-12-24"
+    why: "titre de presse, pas un nom de personne"
+  - name: "LE JOURNAL DES MONSIEUR ET MADAME"
+    reviewed: "2026-12-24"
+    why: "titre de presse, pas un nom de personne"
+  - name: "MARIE CLAIRE"
+    reviewed: "2026-12-24"
+    why: "titre de presse, pas un nom de personne"
+  - name: "MARIE CLAIRE IDEES"
+    reviewed: "2026-12-24"
+    why: "titre de presse, pas un nom de personne"
+  - name: "MARIE CLAIRE MAISON"
+    reviewed: "2026-12-24"
+    why: "titre de presse, pas un nom de personne"
+  - name: "CZECH MEDIA INVEST (MARIANNE)"
+    reviewed: "2026-12-24"
+    why: "raison sociale ou marque d'une société de presse"
+  - name: "EDITIONS PHILIPPE AMAURY"
+    reviewed: "2026-12-24"
+    why: "raison sociale ou marque d'une société de presse"
+  - name: "GROUPE AMAURY"
+    reviewed: "2026-12-24"
+    why: "raison sociale ou marque d'une société de presse"
+  - name: "GROUPE AMAURY (SNC Equipe)"
+    reviewed: "2026-12-24"
+    why: "raison sociale ou marque d'une société de presse"
+  - name: "GROUPE MARIE CLAIRE"
+    reviewed: "2026-12-24"
+    why: "raison sociale ou marque d'une société de presse"
+  - name: "HUBERT BURDA MEDIA (ALL)"
+    reviewed: "2026-12-24"
+    why: "raison sociale ou marque d'une société de presse"
+  - name: "MARIANNE SA"
+    reviewed: "2026-12-24"
+    why: "raison sociale ou marque d'une société de presse"
+# Kept back: NEXT-NOW (ALAIN WEILL), whose label names a person.
+# - name: "EXEMPLE MAGAZINE"
+#   reviewed: "2026-12-24"
+#   why: "titre de presse, pas un nom de personne"
+
+# Labels read by a human and found to name a person by a surname the detector cannot see: never published.
+blocked:
+  - name: "GROUPE LA PROVENCE (89% Tapie-11% NJJ)"
+    reviewed: "2026-12-24"

@@ -1,0 +1,69 @@
+# Sillage Économie, twice a week: Eurostat -> checks -> the public store. Runs without anyone's computer, and without a PR.
+# Public repository: it publishes public tables only and writes nothing to any pod (the private repository does that, from this public code).
+# The run fails, and GitHub mails the owner, when a check fails or the data changes a verdict.
+# A pull request that touches this file does a dry run (no secret, nothing published).
+# "Le pays en quelques chiffres" (pays.json: ten Eurostat series, six zones) runs after, in its own steps: a failed check
+# there fails the run but never holds back the economie file above; the sources are asked one at a time.
+name: economie
+on:
+  schedule:
+    - cron: "17 10 * * 2,5"   # Eurostat publishes at 11:00 Paris time
+  pull_request:
+    paths: [".github/workflows/economie.yml", "src/sillage/economie.py", "src/sillage/pays.py", "contract/pays.ts", "pyproject.toml", "uv.lock"]
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Print what would be written, write nothing"
+        type: boolean
+        default: true
+permissions:
+  contents: read
+env:
+  UV_FROZEN: "1"
+concurrency:
+  group: economie-${{ github.event_name == 'pull_request' && github.ref || 'publication' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10   # 1 to 4 minutes in practice
+    environment: ${{ github.event_name == 'pull_request' && 'verification' || 'publication' }}   # only `publication` holds the store's secret
+    env:
+      DRY_RUN: ${{ github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.dry_run) }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false }
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+        with: { enable-cache: true, cache-dependency-glob: uv.lock }
+      - name: Collect and derive
+        id: collect
+        run: |
+          uv run --no-dev sillage collect eurostat-namq-10-gdp
+          uv run --no-dev sillage collect eurostat-nasa-nf-tr
+          uv run --no-dev sillage economie
+      - name: Publish to the public store
+        if: ${{ !cancelled() && steps.collect.outcome == 'success' && env.DRY_RUN == 'false' }}
+        env:
+          BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}
+          SILLAGE_DATA_URL: ${{ vars.SILLAGE_DATA_URL }}
+        run: |
+          if [ -z "$BLOB_READ_WRITE_TOKEN" ] || [ -z "$SILLAGE_DATA_URL" ]; then
+            echo "::error::Publish impossible: secret BLOB_READ_WRITE_TOKEN or variable SILLAGE_DATA_URL not set"; exit 1
+          fi
+          uv run --no-dev sillage publish --only economie
+      - name: Collect and check pays   # ten Eurostat requests, one after the other; every check must pass
+        id: pays
+        if: ${{ !cancelled() }}
+        run: |
+          uv run --no-dev sillage collect pays
+          uv run --no-dev sillage pays
+      - name: Publish pays to the public store
+        if: ${{ !cancelled() && steps.pays.outcome == 'success' && env.DRY_RUN == 'false' }}
+        env:
+          BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}
+          SILLAGE_DATA_URL: ${{ vars.SILLAGE_DATA_URL }}
+        run: |
+          if [ -z "$BLOB_READ_WRITE_TOKEN" ] || [ -z "$SILLAGE_DATA_URL" ]; then
+            echo "::error::Publish impossible: secret BLOB_READ_WRITE_TOKEN or variable SILLAGE_DATA_URL not set"; exit 1
+          fi
+          uv run --no-dev sillage publish --only pays

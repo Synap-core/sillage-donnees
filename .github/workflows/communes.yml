@@ -1,0 +1,44 @@
+# The accounts of every commune, once a month: the OFGL's table -> checks -> the public store, in its own group. No pod write.
+# The run fails, and GitHub mails the owner, when the table is incomplete, a check fails or the publication would lose data.
+# A pull request that touches these files does everything but publish (no secret).
+name: communes
+on:
+  schedule:
+    - cron: "41 3 12 * *"
+  pull_request:
+    paths: [".github/workflows/communes.yml", "src/sillage/communes.py", "contract/communes.ts", "pyproject.toml", "uv.lock"]
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Collect, derive and check, but publish nothing"
+        type: boolean
+        default: true
+permissions:
+  contents: read
+env:
+  UV_FROZEN: "1"
+concurrency:
+  group: communes-${{ github.event_name == 'pull_request' && github.ref || 'publication' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25   # 7 to 8 minutes in practice: the source takes about seven minutes to answer
+    environment: ${{ github.event_name == 'pull_request' && 'verification' || 'publication' }}   # only `publication` holds the store's secret
+    env:
+      DRY_RUN: ${{ github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.dry_run) }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false }
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+        with: { enable-cache: true, cache-dependency-glob: uv.lock }
+      - run: uv run --no-dev sillage collect ofgl-communes
+      - run: uv run --no-dev sillage communes
+      - name: Publish to the public store
+        env:
+          BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}
+          SILLAGE_DATA_URL: ${{ vars.SILLAGE_DATA_URL }}
+        run: |
+          flags=(--only communes)
+          if [ "$DRY_RUN" = "true" ]; then flags+=(--dry-run); fi
+          uv run --no-dev sillage publish "${flags[@]}"

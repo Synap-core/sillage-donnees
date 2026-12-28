@@ -1,0 +1,137 @@
+# The public-contracts refresh, once a week: every source -> build -> checks -> the public store, then the contracts file
+# and the map of public money made from the same files. From nothing each time (no one's computer). No pod write.
+# The run fails, and GitHub mails the owner, when a source is incomplete, a check fails or the publication would
+# be worse than the live one (older, or with less in it).
+# A pull request only asks each source whether it answers from a GitHub runner (no secret, nothing published).
+name: contrats
+on:
+  schedule:
+    - cron: "17 19 * * 0"   # Sunday evening: the run lasts over an hour and must be over before the night jobs (same store)
+  pull_request:
+    paths: [".github/workflows/contrats.yml", "sources.yaml", "src/sillage/probe.py", "pyproject.toml", "uv.lock"]
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Collect, build and check, but publish nothing (neither the files, nor the contracts, nor the map)"
+        type: boolean
+        default: true
+permissions:
+  contents: read
+env:
+  UV_FROZEN: "1"
+jobs:
+  sources:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    concurrency:
+      group: contrats-sources-${{ github.ref }}
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false }
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+        with: { enable-cache: true, cache-dependency-glob: uv.lock }
+      - name: Every source answers
+        run: uv run --no-dev python -m sillage.probe
+
+  refresh:
+    if: github.event_name != 'pull_request'
+    environment: publication   # holds BLOB_READ_WRITE_TOKEN; limited to the main branch
+    permissions:
+      contents: write   # the copy of the EU State aids is kept in a release of this repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 120   # 61 and 68 minutes on the last two full runs
+    concurrency:
+      group: contrats
+    defaults:
+      run: { shell: bash }   # pipefail: a failed check is not hidden by tee
+    env:
+      DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false }
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+        with: { enable-cache: true, cache-dependency-glob: uv.lock }
+      # One source at a time, one request at a time: no site is read harder than from a laptop.
+      - name: Collect the files
+        run: uv run --no-dev sillage collect files
+      - name: Build (gives the list of companies)
+        run: uv run --no-dev sillage build || uv run --no-dev sillage build   # company answers are cached: the second asks only the missing
+      # The Commission closes the register around Christmas. Then the last complete copy is used (the release "snapshots" of
+      # this repository, refreshed by every good run); its own date is what the site shows. Any other failure stops the run.
+      # The release is created by the first good run that collects the register (see the step that keeps the copy).
+      - name: Collect the EU State aids of those companies
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if uv run --no-dev python -c "import sys; from sillage.collectors.eu_tam import closed; sys.exit(0 if closed() else 1)"; then
+            echo "::warning title=EU State aid register closed::the last complete copy is used"
+            gh release download snapshots --repo "$GITHUB_REPOSITORY" --pattern eu-tam.tar.gz --dir /tmp
+            mkdir -p data/raw && tar -xzf /tmp/eu-tam.tar.gz -C data/raw
+          else
+            uv run --no-dev sillage collect eu-tam || uv run --no-dev sillage collect eu-tam   # resumes: only the missing SIRENs
+            tar -czf /tmp/eu-tam.tar.gz -C data/raw eu-tam && touch /tmp/new-copy
+          fi
+      - name: Build with them   # not offline: the aids bring a few more companies, whose identity is asked (the rest is cached)
+        run: uv run --no-dev sillage build || uv run --no-dev sillage build
+      - name: Check
+        run: |
+          mkdir -p out
+          uv run --no-dev sillage check 2>&1 | tee out/check-report.txt
+      - name: Publish to the public store
+        env:
+          BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}
+          SILLAGE_DATA_URL: ${{ vars.SILLAGE_DATA_URL }}
+        run: |
+          flags=(--only aggregates)
+          if [ "$DRY_RUN" = "true" ]; then flags+=(--dry-run); fi
+          uv run --no-dev sillage publish "${flags[@]}"
+      # The report lists checks over public tables (names of the checks and figures). Kept 14 days, public like the log.
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: check-report
+          path: |
+            out/check-report.txt
+            out/runs/
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Keep this copy of the EU State aids for a day when the register is closed
+        if: ${{ env.DRY_RUN == 'false' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ -f /tmp/new-copy ]; then
+            gh release view snapshots --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 \
+              || gh release create snapshots --repo "$GITHUB_REPOSITORY" --title snapshots --notes "Last complete copy of the EU State aid register (public data), used while the register is closed."
+            gh release upload snapshots /tmp/eu-tam.tar.gz --clobber --repo "$GITHUB_REPOSITORY"
+          fi
+      # After the public files: every contract, for the contracts service (service/). A failure here stops nothing above.
+      - name: Collect the first names used to spot a person in a title
+        run: uv run --no-dev sillage collect rne-conseillers-municipaux || uv run --no-dev sillage collect rne-conseillers-municipaux
+      - name: Every contract, without anyone's name
+        run: uv run --no-dev sillage contrats
+      - name: Publish the contracts file
+        env:
+          BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}
+          SILLAGE_DATA_URL: ${{ vars.SILLAGE_DATA_URL }}
+        run: |
+          flags=()
+          if [ "$DRY_RUN" = "true" ]; then flags+=(--dry-run); fi
+          uv run --no-dev sillage publish-contrats "${flags[@]}"
+      # The map: the contracts file above, the DECP snapshot and the companies of the build (`collect files` and `build`
+      # have them), the national spending (eurostat-cofog, collected with the files). The accounts of the communes are
+      # read from the store, where their own workflow publishes them. A failure here fails the run, after the above.
+      - name: The map of public money
+        env:
+          SILLAGE_DATA_URL: ${{ vars.SILLAGE_DATA_URL }}
+        run: uv run --no-dev sillage carte
+      - name: Publish the map
+        env:
+          BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}
+          SILLAGE_DATA_URL: ${{ vars.SILLAGE_DATA_URL }}
+        run: |
+          flags=(--only carte)
+          if [ "$DRY_RUN" = "true" ]; then flags+=(--dry-run); fi
+          uv run --no-dev sillage publish "${flags[@]}"

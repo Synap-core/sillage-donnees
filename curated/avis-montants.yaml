@@ -1,0 +1,34 @@
+# Avis officiels (BOAMP) lus le 2026-12-24 pour des montants DECP douteux : identifiant d'avis, ce que l'avis dit.
+# Ce fichier ne change aucun montant ni aucune classe : il ajoute seulement le lien vers l'avis sur la ligne du contrat
+# (clé : identifiant du marché + SIRET de l'acheteur). Lien : https://www.boamp.fr/pages/avis/?q=idweb:<avis>
+avis:
+  - {id: "2915398", buyer: "12000601000074", notice: "25-123952",
+     note: "Résultat 2025-11-08, complémentaire santé et prévoyance du ministère : accord-cadre, maximum global 1 595 M€, lot de la Mutuelle des affaires étrangères 1 410 M€"}
+  - {id: "20242023F3076300", buyer: "26750045201928", notice: "23-145155",
+     note: "Avis de marché 2023-10-19, biosimilaires de l'AP-HP : une seule valeur totale de 700 M€ pour tout le dispositif"}
+  - {id: "2833232", buyer: "26750045200672", notice: "23-145155", note: "idem : 700 M€ est la valeur totale du dispositif"}
+  - {id: "202630973F", buyer: "26750045200672", notice: "23-145155", note: "idem"}
+  - {id: "2833152", buyer: "26750045200672", notice: "23-145155", note: "idem"}
+  - {id: "2839097", buyer: "26750045200672", notice: "23-145155", note: "idem"}
+  - {id: "2025M4D0069DE", buyer: "24340001700022", notice: "25-100567",
+     note: "Résultat 2025-09-11, délégation de service public de traitement des déchets de Montpellier : 567,4 M€ (aussi 26-71052 : 570,9 M€)"}
+  - {id: "2023S27331", buyer: "13001334500017", notice: "24-87889",
+     note: "Résultat 2024-07-26, agences de voyages des congés bonifiés : accord-cadre, montant total 544 M€ pour deux lots"}
+  - {id: "2025S06094", buyer: "25750007400071", notice: "26-10221",
+     note: "Résultat 2026-01-30, centre de traitement des déchets : 464 903 912 € attribués à la société d'économie mixte ValoEst, pas à un actionnaire"}
+  - {id: "2024518452", buyer: "26220009000013", notice: "24-68700",
+     note: "Résultat 2024-06-14, achat groupé de médicaments : 474 842 368 € pour un lot, 1 888 M€ au total ; aucun titulaire nommé"}
+  - {id: "2024G0128M", buyer: "24330031600011", notice: "24-91881",
+     note: "Résultat 2024-08-06, accord-cadre électricité : deux lots à 450 M€, total 900 M€"}
+  - {id: "2024G0129M", buyer: "24330031600011", notice: "24-91881", note: "idem"}
+  - {id: "2024G128M", buyer: "24330031600011", notice: "24-91881", note: "idem (même lot que 2024G0128M, identifiant écrit autrement)"}
+  - {id: "2026F05229", buyer: "77605646700587", notice: "26-31152",
+     note: "Avis de marché 2026-03-27 : 250 M€ est le montant estimé du lot pour tous les titulaires ; l'Ugap a retenu quatre titulaires à 20 ou 50 M€ (avis 26-108842 à 26-108845)"}
+  - {id: "2716348", buyer: "26690027300019", notice: "25-48607",
+     note: "Résultat 2025-04-30, achat groupé de médicaments dérivés du sang (Hospices civils de Lyon, coordonnateur) : montant du lot confirmé, 3 187 M€ au total sur plusieurs années"}
+  - {id: "2716548", buyer: "26690027300019", notice: "25-48607", note: "idem, montant du lot confirmé"}
+  - {id: "2716648", buyer: "26690027300019", notice: "25-48607", note: "idem, montant du lot confirmé"}
+  - {id: "2715828", buyer: "26690027300019", notice: "25-48607", note: "idem, montant du lot confirmé"}
+  - {id: "2716618", buyer: "26690027300019", notice: "25-48607", note: "idem, montant du lot confirmé"}
+  - {id: "2715823", buyer: "26690027300019", notice: "25-48607", note: "idem, montant du lot confirmé"}
+  - {id: "2716523", buyer: "26690027300019", notice: "25-48607", note: "idem, montant du lot confirmé"}

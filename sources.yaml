@@ -1,0 +1,1097 @@
+# Sillage — manifeste des sources (v1, 2026-10-30).
+#
+# Chaque entrée décrit une source officielle : où la télécharger, à quel rythme elle change,
+# sous quelle licence, quelles colonnes on attend (contrôle de dérive de schéma par
+# `uv run sillage check`) et ses limites connues, en français, telles qu'affichées sur le site.
+# Ce fichier est la source de vérité des collecteurs ; il deviendra des skills du pod Synap.
+#
+# fetch.kind :
+#   datagouv-resource : ressource d'un jeu data.gouv.fr, URL résolue par l'API à chaque collecte
+#   ods-export        : export Opendatasoft v2.1 (/catalog/datasets/<id>/exports/<format>)
+#   datafair-raw      : fichier complet CSV d'un jeu data-fair (data.ademe.fr, point d'accès /full)
+#   http-file         : fichier statique (Last-Modified HTTP = date de la source)
+#   api               : API interrogée identifiant par identifiant, avec cache disque
+#   eurostat-json     : tranche d'un jeu Eurostat (API de diffusion, JSON-stat), filtres dans fetch.params
+
+sources:
+  decp:
+    name: "Contrats publics (DECP, format tabulaire)"
+    publisher: "data.gouv.fr (consolidation Colin Maudry)"
+    url: "https://www.data.gouv.fr/datasets/608c055b35eb4e6ee20eb325/"
+    licence: "Licence Ouverte 2.0"
+    cadence: "Jours ouvrés"
+    fetch:
+      kind: datagouv-resource
+      dataset: "608c055b35eb4e6ee20eb325"
+      resource_title: "decp.parquet"
+      format: parquet
+      max_bytes: 1500000000   # au-delà : lecture distante DuckDB httpfs des seules colonnes utiles
+    expected_columns: [uid, id, nature, acheteur_id, acheteur_nom, titulaire_id, titulaire_typeIdentifiant,
+      titulaire_nom, objet, montant, codeCPV, procedure, techniques, offresRecues, dateNotification,
+      datePublicationDonnees, idAccordCadre, modification_id, donneesActuelles, titulaire_commune_nom,
+      acheteur_departement_code,
+      montant_anomalie, sourceDataset]
+    limits:
+      - "Montants déclarés par les acheteurs, sans contrôle a priori : des valeurs impossibles existent (ex. 99 999 999 999 999 €, 20 lignes ≥ 1 Md€ dans le seul fichier de septembre 2026). Sillage les marque « aberrant » et les exclut des totaux."
+      - "Pour un accord-cadre, le montant publié est un plafond (maximum estimé), pas une somme versée : marqué « plafond » et exclu des totaux."
+      - "Un même marché peut être publié plusieurs fois (sources multiples, modifications) : dédoublonné sur (identifiant du marché, SIRET de l'acheteur), en gardant la dernière modification."
+      - "Un marché à plusieurs titulaires publie un montant maximum partagé entre eux, pas une somme reçue par chacun : marqué « plafond » et exclu de tous les totaux (entreprise, acheteur, national)."
+      - "Un accord-cadre non déclaré comme tel (titre « accord-cadre » sans nature ni technique, hors commandes) publie un plafond : marqué « plafond » et exclu des totaux."
+      - "Un même accord publié en plusieurs marchés de même acheteur, de même objet, de même montant et de même année, avec au moins quatre sociétés titulaires distinctes, hors procédure adaptée, répète son maximum : marqué « plafond » et exclu des totaux. Le même marché publié deux fois sous deux identifiants (même acheteur, titulaire, objet, montant et jour ; copie sans titulaire comprise) est compté une fois ; avec deux ou trois titulaires ou sans aucun titulaire, le montant reste compté, avec un drapeau."
+      - "Restent comptés, avec un drapeau à vérifier : les montants jugés atypiques par la consolidation, les concessions et délégations de service public (montant estimé sur toute la durée, pas un paiement de l'acheteur) et tout montant de 100 M€ et plus ; le lien vers l'avis officiel est donné quand il a été lu."
+      - "Environ 1,7 % des lignes n'ont pas de SIRET de titulaire exploitable : elles comptent dans les totaux par acheteur mais ne sont rattachées à aucune entreprise."
+      - "Les montants sont hors taxes, au moment de la notification ; ils ne disent pas ce qui a été effectivement payé."
+
+  de-minimis:
+    name: "Registre public des aides de minimis"
+    publisher: "data.economie.gouv.fr (DGFiP / DGE)"
+    url: "https://data.economie.gouv.fr/explore/dataset/aides_minimis/"
+    licence: "Licence Ouverte 2.0"
+    cadence: "Quotidienne"
+    fetch:
+      kind: ods-export
+      domain: "https://data.economie.gouv.fr"
+      dataset: "aides_minimis"
+      format: parquet
+    expected_columns: [regime, nom_beneficiaire, identifiant_beneficiaire, montant_esb, instrument_aide,
+      secteur_aide, commune_beneficiaire, date_octroi, date_publication, autorite]
+    limits:
+      - "Registre ouvert le 1er janvier 2026 : les aides de minimis antérieures n'y figurent pas."
+      - "Le montant est un équivalent-subvention brut (ESB), pas forcément une somme versée."
+
+  ademe:
+    name: "Aides financières de l'ADEME"
+    publisher: "ADEME (data.ademe.fr)"
+    url: "https://data.ademe.fr/datasets/les-aides-financieres-de-l'ademe"
+    licence: "Licence Ouverte 2.0"
+    cadence: "Mensuelle"
+    fetch:
+      kind: datafair-raw
+      domain: "https://data.ademe.fr"
+      dataset: "les-aides-financieres-de-l'ademe"
+      format: csv
+    expected_columns: ["Nom de l attribuant", idAttribuant, dateConvention, referenceDecision, nomBeneficiaire,
+      idBeneficiaire, objet, montant, nature, conditionsVersement, datesPeriodeVersement, notificationUE]
+    limits:
+      - "Seules les aides de plus de 23 000 € sont soumises à l'obligation de publication."
+      - "Le montant est celui de la convention, pas forcément le montant finalement versé."
+
+  jaune-assos:
+    name: "PLF 2025, annexe « jaune » Effort financier de l'État en faveur des associations"
+    publisher: "data.economie.gouv.fr (Direction du budget)"
+    url: "https://data.economie.gouv.fr/explore/dataset/plf25-donnees-de-l-annexe-jaune-effort-financier-de-l-etat-en-faveur-des-associations/"
+    licence: "Licence Ouverte 2.0"
+    cadence: "Annuelle"
+    fetch:
+      kind: ods-export
+      domain: "https://data.economie.gouv.fr"
+      dataset: "plf25-donnees-de-l-annexe-jaune-effort-financier-de-l-etat-en-faveur-des-associations"
+      format: parquet
+    expected_columns: [programme, siren, nic, denomination, montant, objet_2023, categorie_juridique, cog_libelle]
+    limits:
+      - "Subventions versées en 2023 par les programmes de l'État, déclarées par les ministères : la couverture varie d'un ministère à l'autre."
+      - "Le dernier jaune publié en données ouvertes est celui du PLF 2025 (année 2023)."
+
+  agora:
+    name: "Répertoire des représentants d'intérêts (AGORA)"
+    publisher: "HATVP"
+    url: "https://www.hatvp.fr/le-repertoire/"
+    licence: "Licence Ouverte 2.0"
+    cadence: "Quotidienne"
+    fetch:
+      kind: http-file
+      url: "https://www.hatvp.fr/agora/opendata/agora_repertoire_opendata.json"
+      format: json
+    expected_keys: [publications]
+    expected_org_keys: [denomination, identifiantNational, typeIdentifiantNational, exercices]
+    reconciliation:   # activités dont l'objet mentionne le CIR ou le CII, exercices commençant en 2025
+      year: 2025
+      cir_cii_activities: 65
+      cir_cii_organisations: 48
+      as_of: "2026-11-03"
+    limits:
+      - "Les activités sont déclarées par les organisations elles-mêmes, une fois par exercice, avec un décalage de plusieurs mois."
+      - "Le rapprochement avec les contrats publics se fait uniquement par SIREN, jamais par le nom : une organisation inscrite sous un autre identifiant n'est pas rapprochée."
+      - "Sillage ne reprend aucune donnée sur les personnes (dirigeants, collaborateurs) : seulement les organisations et leurs activités."
+
+  an-amendements:
+    name: "Amendements, XVIIe législature"
+    publisher: "Assemblée nationale"
+    url: "https://data.assemblee-nationale.fr/travaux-parlementaires/amendements/tous-les-amendements"
+    licence: "Licence Ouverte 2.0"
+    cadence: "Quotidienne"
+    fetch:
+      kind: http-file
+      url: "https://data.assemblee-nationale.fr/static/openData/repository/17/loi/amendements_div_legis/Amendements.json.zip"
+      format: zip
+    expected_keys: [amendement]
+    reconciliation:   # PLF 2027, texte n° 3210 (relevé du 28/10/2026)
+      text_ref: PRJLANR5L17B3210
+      min_amendments: 10331
+    limits:
+      - "Le sort d'un amendement est mis à jour après la séance ; un amendement en discussion apparaît « en attente »."
+      - "Le résumé affiché est tiré de l'exposé sommaire rédigé par l'auteur, tronqué à 160 caractères."
+
+  an-scrutins:
+    name: "Scrutins publics, XVIIe législature"
+    publisher: "Assemblée nationale"
+    url: "https://data.assemblee-nationale.fr/travaux-parlementaires/votes"
+    licence: "Licence Ouverte 2.0"
+    cadence: "Quotidienne"
+    fetch:
+      kind: http-file
+      url: "https://data.assemblee-nationale.fr/static/openData/repository/17/loi/scrutins/Scrutins.json.zip"
+      format: zip
+    expected_keys: [scrutin]
+    reconciliation:   # scrutins publics sur des amendements au PLF 2027, au 28/10/2026 inclus
+      dossier_ref: DLR5L17N54629
+      as_of: "2026-10-28"
+      public_votes: 283
+      adopted: 59
+      first_plenary_vote: "2026-10-13"
+      votes:          # amendement, scrutin, sort, pour, contre, abstention
+        - [I-3945, 9142, adopte, 74, 72, 56]
+        - [I-1372, 9132, adopte, 106, 91, 6]
+        - [I-3658, 9191, adopte, 98, 59, 8]
+        - [I-3659, 9192, adopte, 89, 74, 3]
+        - [I-2473, 9197, rejete, 55, 104, 2]
+    limits:
+      - "Seuls les votes par scrutin public sont nominatifs et chiffrés ; la plupart des amendements sont votés à main levée, sans décompte publié."
+
+  an-acteurs:
+    name: "Députés, mandats et organes (référentiel AN)"
+    publisher: "Assemblée nationale"
+    url: "https://data.assemblee-nationale.fr/acteurs/historique-des-deputes"
+    licence: "Licence Ouverte 2.0"
+    cadence: "Quotidienne"
+    contract_source: an-amendements   # pas d'identifiant propre dans le contrat : sert à nommer auteurs et groupes
+    fetch:
+      kind: http-file
+      url: "https://data.assemblee-nationale.fr/static/openData/repository/17/amo/tous_acteurs_mandats_organes_xi_legislature/AMO30_tous_acteurs_tous_mandats_tous_organes_historique.json.zip"
+      format: zip
+    expected_keys: [acteur, organe]
+    limits:
+      - "Le groupe politique d'un auteur est celui de son mandat de groupe en cours à la date de dépôt de l'amendement, d'après le référentiel des organes de l'Assemblée."
+
+  plf-destination:
+    name: "PLF 2025, dépenses 2025 selon destination"
+    publisher: "data.economie.gouv.fr (Direction du budget)"
+    url: "https://data.economie.gouv.fr/explore/dataset/plf25-depenses-2025-selon-destination/"
+    licence: "Licence Ouverte 2.0"
+    cadence: "Annuelle"
+    fetch:
+      kind: ods-export
+      domain: "https://data.economie.gouv.fr"
+      dataset: "plf25-depenses-2025-selon-destination"
+      format: parquet
+    expected_columns: [exercice, typebudget, mission, libelle_mission, programme, libelle_programme,
+      action, libelle_action, autorisation_engagement, credit_de_paiement]
+    reconciliation:   # CP attendus, en milliards d'euros (tolérance 0,05 Md€)
+      by_budget_type: {BG: 594.0, CCF: 145.7, CAS: 80.8, BA: 2.5}
+      bg_missions:
+        "Remboursements et dégrèvements": 147.1
+        "Enseignement scolaire": 88.8
+        "Engagements financiers de l'État": 61.3
+        "Défense": 60.0
+    limits:
+      - "Ce sont les crédits demandés au Parlement dans le projet de loi de finances pour 2025, pas les dépenses exécutées."
+      - "Aucune loi de finances initiale ni loi de règlement n'est publiée en données ouvertes réutilisables à ce niveau de détail."
+
+  budget-vert:
+    name: "PLF 2026, budget vert"
+    publisher: "data.economie.gouv.fr (Direction du budget)"
+    url: "https://data.economie.gouv.fr/explore/dataset/plf-2026-budget-vert/"
+    licence: "Licence Ouverte 2.0"
+    cadence: "Annuelle"
+    fetch:
+      kind: ods-export
+      domain: "https://data.economie.gouv.fr"
+      dataset: "plf-2026-budget-vert"
+      format: parquet
+    expected_columns: [type_depense, mission, numero_programme, programme, cotation_globale,
+      plf_2026_cp_ou_prevision_2026_si_depense_fiscale]
+    limits:
+      - "La cotation environnementale est celle de l'administration ; une même dépense peut être favorable sur un axe et défavorable sur un autre (« mixte »)."
+      - "Les dépenses fiscales sont des prévisions, et certaines ne sont pas chiffrées."
+
+  smb:
+    name: "Situations mensuelles budgétaires de l'État (séries longues)"
+    publisher: "data.economie.gouv.fr (DGFiP)"
+    url: "https://data.economie.gouv.fr/explore/dataset/situations-mensuelles-budgetaires-series-longues/"
+    licence: "Licence Ouverte 2.0"
+    cadence: "Mensuelle"
+    fetch:
+      kind: ods-export
+      domain: "https://data.economie.gouv.fr"
+      dataset: "situations-mensuelles-budgetaires-series-longues"
+      format: csv
+    expected_columns: [niveau_hierarchique, categorie, sous_categorie, ligne_d_information]
+    limits:
+      - "Montants cumulés depuis le début de l'année, en exécution, provisoires jusqu'à la clôture de l'exercice."
+
+  recherche-entreprises:
+    name: "Annuaire des entreprises (API Recherche d'entreprises)"
+    publisher: "DINUM (api.gouv.fr)"
+    url: "https://recherche-entreprises.api.gouv.fr/docs/"
+    licence: "Licence Ouverte 2.0"
+    cadence: "Quotidienne"
+    fetch:
+      kind: api
+      url: "https://recherche-entreprises.api.gouv.fr/search"
+      max_rps: 6           # la limite publique est 7 requêtes/s
+    limits:
+      - "Interrogée uniquement pour les SIREN ayant une page sur Sillage (nom, activité, commune) ; les dirigeants renvoyés par l'API ne sont ni conservés ni affichés."
+
+  # Toute la dépense publique (État + sécurité sociale + collectivités), par fonction et par nature.
+  # Source préférée vérifiée le 03/11/2026 : le jeu ouvert de l'Insee « Comptes des administrations publiques »
+  # (DD_CNA_APU, API Melodi, version du 31/08/2026) ne contient pas la dépense totale (OTE) par fonction de
+  # l'ensemble des administrations publiques (S13) : seulement par sous-secteur (État, ODAC) et quelques postes.
+  # Eurostat publie la série complète que l'Insee lui transmet (règlement SEC 2010), sans compte, sous CC BY 4.0.
+  eurostat-cofog:
+    name: "Dépenses des administrations publiques par fonction (COFOG) et par nature"
+    publisher: "Eurostat (données transmises par l'Insee)"
+    url: "https://ec.europa.eu/eurostat/databrowser/view/gov_10a_exp/default/table?lang=fr"
+    licence: "CC BY 4.0"
+    cadence: "Annuelle"
+    fetch:
+      kind: eurostat-json
+      dataset: gov_10a_exp
+      format: json
+      params: {lang: FR, geo: FR, sector: S13, unit: [MIO_EUR, PC_GDP]}
+    # GF0107 (intérêts de la dette) est lu par `sillage carte`, avec GF02, GF07, GF10, GF1002 et GF1003 : retraites, santé, solidarité, intérêts, défense
+    expected_dims: [freq, unit, sector, cofog99, na_item, geo, time]
+    expected_codes:
+      unit: [MIO_EUR, PC_GDP]
+      na_item: [TE, D1, P2, D29_D5_D8, D3, D4, D62, D632, D7, D9, OP5ANP]
+      cofog99: [TOTAL, GF01, GF0107, GF02, GF03, GF04, GF05, GF06, GF07, GF08, GF09, GF10,
+        GF1001, GF1002, GF1003, GF1004, GF1005, GF1006, GF1007, GF1008, GF1009]
+    reconciliation:   # relevé le 03/11/2026 (mise à jour Eurostat du 21/10/2026), Md€ (tolérance 0,05) et % du PIB
+      year: 2024
+      first_year: 1995
+      total_md: 1671.8
+      total_pct_gdp: 57.3
+      functions_md: {GF10: 693.0, GF07: 261.2, GF01: 181.1, GF04: 166.1, GF09: 148.6, GF02: 54.2}
+      groups_md: {GF1002: 392.0}
+      natures_md: {D1: 362.1, D4: 60.2, OP5ANP: 132.1}
+    limits:
+      - "Champ : toutes les administrations publiques au sens de la comptabilité nationale (État, organismes divers d'administration centrale, collectivités locales, administrations de sécurité sociale). Les versements entre administrations sont consolidés : un euro n'est compté qu'une fois, chez l'administration qui le dépense finalement."
+      - "Les années les plus récentes sont provisoires (Eurostat les signale ainsi) et peuvent être révisées."
+      - "Par convention, Eurostat classe les intérêts de la dette en « services généraux des administrations publiques » (groupe GF0107) ; Sillage les montre sur une ligne à part, « Intérêts de la dette », et les retire des services généraux."
+      - "Le remboursement des soins et des médicaments est classé en « santé » ; les indemnités journalières (maladie, accident du travail) en « protection sociale »."
+      - "Les euros pour 1 000 € sont calculés par Sillage (part de chaque poste dans la dépense totale, arrondie à l'euro, la somme faisant 1 000 €)."
+
+  # Sillage Économie (pas de page du site : ces séries sont reprises par un outil privé qui écrit sur un pod,
+  # à partir de `sillage economie`). optional : `sillage build` s'en passe.
+  eurostat-namq-10-gdp:
+    name: "Eurostat, PIB et principales composantes trimestriels (namq_10_gdp)"
+    publisher: "Eurostat (données transmises par l'INSEE pour la France)"
+    url: "https://ec.europa.eu/eurostat/databrowser/view/namq_10_gdp/default/table"
+    licence: "CC BY 4.0"
+    cadence: "Trimestrielle (révisions à chaque publication)"
+    optional: true
+    fetch:
+      kind: eurostat-json
+      dataset: namq_10_gdp
+      format: json
+      params: {lang: FR, geo: [FR, DE, IT, ES, NL], unit: CLV10_MEUR, s_adj: SCA, sinceTimePeriod: 1980-Q1,
+        na_item: [B1GQ, P31_S14_S15, P3_S13, P51G, P6, P7]}
+    expected_dims: [freq, unit, s_adj, na_item, geo, time]
+    expected_codes:
+      na_item: [B1GQ, P31_S14_S15, P3_S13, P51G, P6, P7]
+      geo: [FR, DE, IT, ES, NL]
+    reconciliation:   # chargé à la main le 07/12/2026, recalculé à l'identique le 23/12/2026 (points de %, tolérance 0,15 : révisions)
+      tolerance: 0.15
+      episodes_fr: {2008-Q2: [2009-Q1, -4.11], 2012-Q1: [2012-Q2, -0.45], 2019-Q4: [2020-Q2, -17.04]}
+    limits:
+      - "Volumes chaînés (référence 2010), corrigés des variations saisonnières et des jours ouvrables. Les volumes chaînés ne sont pas additifs, et les variations de stocks n'y sont pas en volume : elles restent dans l'écart."
+      - "« Consommation des ménages » comprend ici celle des institutions sans but lucratif au service des ménages (poste P31_S14_S15)."
+      - "Récession : au moins deux trimestres consécutifs de baisse du PIB en volume. Un comité de datation peut retenir d'autres dates."
+      - "Les derniers trimestres sont révisés à chaque publication."
+
+  eurostat-nasa-nf-tr:
+    name: "Eurostat, comptes sectoriels non financiers annuels (nasa_10_nf_tr)"
+    publisher: "Eurostat (données transmises par l'INSEE pour la France)"
+    url: "https://ec.europa.eu/eurostat/databrowser/view/nasa_10_nf_tr/default/table"
+    licence: "CC BY 4.0"
+    cadence: "Annuelle (révisée chaque trimestre)"
+    optional: true
+    fetch:
+      kind: eurostat-json
+      dataset: nasa_10_nf_tr
+      format: json
+      params: {lang: FR, geo: FR, unit: CP_MEUR, sinceTimePeriod: "2022", sector: [S1, S11, S12, S13, S14, S15, S2],
+        na_item: [B1GQ, B1G, B6G, B8G, B9, P3, P5G, P51G, P6, P7, D1, D21, D211, D29, D31, D39, D41, D42, D5, D61, D62, D63, D7]}
+    expected_dims: [freq, unit, direct, na_item, sector, geo, time]
+    expected_codes:
+      direct: [PAID, RECV]
+      sector: [S1, S11, S12, S13, S14, S15, S2]
+      na_item: [B1GQ, B1G, B6G, B8G, B9, P3, P5G, P51G, P6, P7, D1, D21, D211, D29, D31, D39, D41, D42, D5, D61, D62, D63, D7]
+    limits:
+      - "Emplois et ressources par secteur, pas de matrice qui-paie-qui : intérêts, dividendes et autres transferts n'ont pas de contrepartie publiée, ils restent en séries par secteur."
+      - "Quand la contrepartie d'un flux n'est pas publiée, Sillage le dit : « déduite » (un seul secteur peut payer ou recevoir) ou « estimée »."
+      - "Les années les plus récentes sont provisoires (drapeau p d'Eurostat)."
+
+  # « Le pays en quelques chiffres » (pays.json, `sillage pays`) : dix séries Eurostat officielles, France, Allemagne,
+  # Italie, Espagne, Pays-Bas et l'agrégat UE à 27 (EU27_2020), de la première période publiée à la dernière.
+  # Codes, unités et dimensions relevés dans l'API le 24/12/2026. Les séries sont prises telles que publiées
+  # (drapeaux d'Eurostat gardés) ; une valeur absente le reste.
+  eurostat-pays-croissance:
+    name: "Eurostat, PIB trimestriel en volume, variation sur un an (namq_10_gdp)"
+    publisher: "Eurostat (données transmises par les instituts nationaux, l'Insee pour la France)"
+    url: "https://ec.europa.eu/eurostat/databrowser/view/namq_10_gdp/default/table"
+    licence: "CC BY 4.0"
+    cadence: "Trimestrielle (révisions à chaque publication)"
+    optional: true
+    fetch:
+      kind: eurostat-json
+      dataset: namq_10_gdp
+      format: json
+      params: {lang: FR, geo: [FR, DE, IT, ES, NL, EU27_2020], unit: CLV_PCH_SM, s_adj: SCA, na_item: B1GQ}
+    expected_dims: [freq, unit, s_adj, na_item, geo, time]
+    expected_codes:
+      unit: [CLV_PCH_SM]
+      s_adj: [SCA]
+      na_item: [B1GQ]
+      geo: [FR, DE, IT, ES, NL, EU27_2020]
+    limits:
+      - "Variation du PIB en volume (prix chaînés) d'un trimestre par rapport au même trimestre un an plus tôt, données corrigées des variations saisonnières et des jours ouvrables."
+      - "Les derniers trimestres sont révisés à chaque publication ; un trimestre peut changer de plusieurs dixièmes de point."
+  eurostat-pays-chomage:
+    name: "Eurostat, taux de chômage mensuel (une_rt_m)"
+    publisher: "Eurostat (données transmises par les instituts nationaux, l'Insee pour la France)"
+    url: "https://ec.europa.eu/eurostat/databrowser/view/une_rt_m/default/table"
+    licence: "CC BY 4.0"
+    cadence: "Mensuelle"
+    optional: true
+    fetch:
+      kind: eurostat-json
+      dataset: une_rt_m
+      format: json
+      params: {lang: FR, geo: [FR, DE, IT, ES, NL, EU27_2020], s_adj: SA, unit: PC_ACT, age: TOTAL, sex: T}
+    expected_dims: [freq, s_adj, age, unit, sex, geo, time]
+    expected_codes:
+      s_adj: [SA]
+      age: [TOTAL]
+      unit: [PC_ACT]
+      sex: [T]
+      geo: [FR, DE, IT, ES, NL, EU27_2020]
+    limits:
+      - "Chômage au sens du Bureau international du travail (enquête sur les forces de travail, harmonisée par Eurostat), en % de la population active, corrigé des variations saisonnières : il peut différer du chiffre national."
+      - "Les derniers mois sont révisés à chaque publication ; le mois le plus récent n'est pas publié au même moment pour tous les pays."
+
+  eurostat-pays-emploi:
+    name: "Eurostat, taux d'emploi des 20-64 ans (lfsa_ergan)"
+    publisher: "Eurostat (données transmises par les instituts nationaux, l'Insee pour la France)"
+    url: "https://ec.europa.eu/eurostat/databrowser/view/lfsa_ergan/default/table"
+    licence: "CC BY 4.0"
+    cadence: "Annuelle"
+    optional: true
+    fetch:
+      kind: eurostat-json
+      dataset: lfsa_ergan
+      format: json
+      params: {lang: FR, geo: [FR, DE, IT, ES, NL, EU27_2020], citizen: TOTAL, age: Y20-64, sex: T, unit: PC}
+    expected_dims: [freq, unit, citizen, sex, age, geo, time]
+    expected_codes:
+      unit: [PC]
+      citizen: [TOTAL]
+      sex: [T]
+      age: [Y20-64]
+      geo: [FR, DE, IT, ES, NL, EU27_2020]
+    limits:
+      - "Emploi au sens du Bureau international du travail (une heure de travail rémunéré dans la semaine de référence), enquête sur les forces de travail ; tous les résidents, quelle que soit leur nationalité. Mêmes valeurs que le taux d'emploi publié par Eurostat (tesem010), avec un historique plus long."
+      - "Des ruptures de série (changement de questionnaire ou de méthode) sont signalées par le drapeau « rupture de série » : deux années de part et d'autre ne se comparent pas à la décimale près."
+  eurostat-pays-inflation:
+    name: "Eurostat, indice des prix à la consommation harmonisé, taux annuel (prc_hicp_minr)"
+    publisher: "Eurostat (données transmises par les instituts nationaux, l'Insee pour la France)"
+    url: "https://ec.europa.eu/eurostat/databrowser/view/prc_hicp_minr/default/table"
+    licence: "CC BY 4.0"
+    cadence: "Mensuelle"
+    optional: true
+    fetch:
+      kind: eurostat-json
+      dataset: prc_hicp_minr
+      format: json
+      params: {lang: FR, geo: [FR, DE, IT, ES, NL, EU27_2020], coicop18: TOTAL, unit: RCH_A}
+    expected_dims: [freq, unit, coicop18, geo, time]
+    expected_codes:
+      unit: [RCH_A]
+      coicop18: [TOTAL]
+      geo: [FR, DE, IT, ES, NL, EU27_2020]
+    limits:
+      - "Indice harmonisé (IPCH), tous postes : il sert à comparer les pays et diffère de l'indice des prix à la consommation (IPC) de l'Insee, notamment par le traitement du logement et des remboursements."
+      - "Série calculée par Eurostat sous la nomenclature de consommation ECOICOP v2 (jeu prc_hicp_minr). L'ancien jeu prc_hicp_manr (1997-2025, nomenclature précédente) n'est plus mis à jour : Sillage ne l'utilise pas et ne raccorde pas deux jeux."
+
+  eurostat-pays-revenu:
+    name: "Eurostat, revenu disponible brut réel des ménages par habitant (tepsr_wc310)"
+    publisher: "Eurostat (données transmises par les instituts nationaux, l'Insee pour la France)"
+    url: "https://ec.europa.eu/eurostat/databrowser/view/tepsr_wc310/default/table"
+    licence: "CC BY 4.0"
+    cadence: "Annuelle"
+    optional: true
+    fetch:
+      kind: eurostat-json
+      dataset: tepsr_wc310
+      format: json
+      params: {lang: FR, geo: [FR, DE, IT, ES, NL, EU27_2020], na_item: B6G_R_HAB_2008, sector: S14_S15, unit: CP_MNAC, direct: PAID}
+    expected_dims: [freq, unit, direct, na_item, sector, geo, time]
+    expected_codes:
+      unit: [CP_MNAC]
+      direct: [PAID]
+      na_item: [B6G_R_HAB_2008]
+      sector: [S14_S15]
+      geo: [FR, DE, IT, ES, NL, EU27_2020]
+    limits:
+      - "Indice (2008 = 100) du revenu disponible brut des ménages et des institutions sans but lucratif à leur service, déflaté et par habitant : il se compare dans le temps, pas en niveau entre pays (chacun vaut 100 en 2008)."
+      - "Ce n'est pas un salaire : le revenu comprend, après impôts et cotisations, les salaires, les revenus des indépendants et du patrimoine et les prestations en espèces. Eurostat ne publie pas d'indice de salaire réel comparable entre pays ; c'est la mesure officielle la plus proche du pouvoir d'achat."
+      - "Eurostat étiquette l'unité de ce jeu « prix courants » alors que la série est un indice en volume (2008 = 100) : l'indice est celui du jeu tepsr_wc310 tel que publié."
+
+  eurostat-pays-logement:
+    name: "Eurostat, prix des logements déflatés, trimestriel (tipsho30)"
+    publisher: "Eurostat (données transmises par les instituts nationaux, l'Insee pour la France)"
+    url: "https://ec.europa.eu/eurostat/databrowser/view/tipsho30/default/table"
+    licence: "CC BY 4.0"
+    cadence: "Trimestrielle"
+    optional: true
+    fetch:
+      kind: eurostat-json
+      dataset: tipsho30
+      format: json
+      params: {lang: FR, geo: [FR, DE, IT, ES, NL, EU27_2020], unit: I15_Q}
+    expected_dims: [freq, unit, geo, time]
+    expected_codes:
+      unit: [I15_Q]
+      geo: [FR, DE, IT, ES, NL, EU27_2020]
+    limits:
+      - "Indice des prix des logements (neufs et anciens) divisé par le déflateur de la consommation des ménages, base 100 en 2015 : il mesure l'évolution du prix des logements face aux autres prix, pas un prix au mètre carré."
+      - "Le déflateur est celui de la consommation finale des ménages : un indice à 100 veut dire un prix des logements égal, face aux autres prix, à celui de 2015."
+
+  eurostat-pays-dette:
+    name: "Eurostat, dette publique brute trimestrielle (gov_10q_ggdebt)"
+    publisher: "Eurostat (données transmises par les instituts nationaux, l'Insee pour la France)"
+    url: "https://ec.europa.eu/eurostat/databrowser/view/gov_10q_ggdebt/default/table"
+    licence: "CC BY 4.0"
+    cadence: "Trimestrielle"
+    optional: true
+    fetch:
+      kind: eurostat-json
+      dataset: gov_10q_ggdebt
+      format: json
+      params: {lang: FR, geo: [FR, DE, IT, ES, NL, EU27_2020], sector: S13, na_item: GD, unit: PC_GDP}
+    expected_dims: [freq, na_item, sector, unit, geo, time]
+    expected_codes:
+      na_item: [GD]
+      sector: [S13]
+      unit: [PC_GDP]
+      geo: [FR, DE, IT, ES, NL, EU27_2020]
+    limits:
+      - "Dette brute consolidée de l'ensemble des administrations publiques (définition de Maastricht), en % du PIB des quatre derniers trimestres."
+      - "Les valeurs récentes sont provisoires (drapeau « provisoire ») et peuvent être révisées."
+
+  eurostat-pays-deficit:
+    name: "Eurostat, besoin ou capacité de financement des administrations publiques (gov_10dd_edpt1)"
+    publisher: "Eurostat (données transmises par les instituts nationaux, l'Insee pour la France)"
+    url: "https://ec.europa.eu/eurostat/databrowser/view/gov_10dd_edpt1/default/table"
+    licence: "CC BY 4.0"
+    cadence: "Annuelle (notifications de procédure de déficit excessif en avril et octobre)"
+    optional: true
+    fetch:
+      kind: eurostat-json
+      dataset: gov_10dd_edpt1
+      format: json
+      params: {lang: FR, geo: [FR, DE, IT, ES, NL, EU27_2020], sector: S13, na_item: B9, unit: PC_GDP}
+    expected_dims: [freq, unit, sector, na_item, geo, time]
+    expected_codes:
+      unit: [PC_GDP]
+      sector: [S13]
+      na_item: [B9]
+      geo: [FR, DE, IT, ES, NL, EU27_2020]
+    limits:
+      - "Solde de l'ensemble des administrations publiques : négatif = déficit (besoin de financement), positif = excédent."
+  eurostat-pays-pauvrete:
+    name: "Eurostat, personnes menacées de pauvreté ou d'exclusion sociale (ilc_peps01n)"
+    publisher: "Eurostat (données transmises par les instituts nationaux, l'Insee pour la France)"
+    url: "https://ec.europa.eu/eurostat/databrowser/view/ilc_peps01n/default/table"
+    licence: "CC BY 4.0"
+    cadence: "Annuelle"
+    optional: true
+    fetch:
+      kind: eurostat-json
+      dataset: ilc_peps01n
+      format: json
+      params: {lang: FR, geo: [FR, DE, IT, ES, NL, EU27_2020], age: TOTAL, sex: T, unit: PC}
+    expected_dims: [freq, unit, age, sex, geo, time]
+    expected_codes:
+      unit: [PC]
+      age: [TOTAL]
+      sex: [T]
+      geo: [FR, DE, IT, ES, NL, EU27_2020]
+    limits:
+      - "Enquête SILC : l'année indiquée est celle de l'enquête ; les revenus portent sur l'année précédente."
+      - "L'indicateur suit la définition en vigueur depuis 2021 (privation matérielle et sociale sévère) et commence en 2015 ; Eurostat garde sous une autre définition une série plus ancienne (ilc_peps01, 2003-2020) que Sillage ne raccorde pas."
+
+  eurostat-pays-compte-courant:
+    name: "Eurostat, solde du compte des transactions courantes (tipsbp20)"
+    publisher: "Eurostat (données transmises par les instituts nationaux, la Banque de France pour la France)"
+    url: "https://ec.europa.eu/eurostat/databrowser/view/tipsbp20/default/table"
+    licence: "CC BY 4.0"
+    cadence: "Annuelle"
+    optional: true
+    fetch:
+      kind: eurostat-json
+      dataset: tipsbp20
+      format: json
+      params: {lang: FR, geo: [FR, DE, IT, ES, NL, EU27_2020], unit: PC_GDP, bop_item: CA, sector10: S1, sectpart: S1, stk_flow: BAL, partner: [WRL_REST, EXT_EU27_2020], s_adj: NSA}
+    expected_dims: [freq, unit, bop_item, sector10, sectpart, stk_flow, partner, s_adj, geo, time]
+    expected_codes:
+      unit: [PC_GDP]
+      bop_item: [CA]
+      stk_flow: [BAL]
+      partner: [WRL_REST, EXT_EU27_2020]
+      geo: [FR, DE, IT, ES, NL, EU27_2020]
+    limits:
+      - "Solde des échanges de biens, de services, des revenus primaires et secondaires avec le reste du monde, en % du PIB."
+      - "Pour un pays, le solde est celui avec le monde entier ; pour l'UE à 27, Eurostat ne publie que le solde avec les pays hors UE (partenaire EXT_EU27_2020) : les deux ne sont pas de même nature."
+
+  # Aides d'État publiées par la France dans le module de transparence de la Commission (TAM), interrogé SIREN par
+  # SIREN pour les entreprises ayant une page. Recherche publique sans compte, vérifiée le 03/11/2026 :
+  # GET /public?lang=en (jeton CSRF) → POST /public/search (pays France) → POST /public/search/results
+  # (beneficiaryNationalId = SIREN) → GET /public/search/export?format=CSV. La France publie le SIREN comme « National ID ».
+  # Licence : politique de réutilisation de la Commission (décision 2011/833/UE), mise en œuvre par l'avis juridique
+  # https://commission.europa.eu/legal-notice_en : sauf mention contraire, contenu sous CC BY 4.0 (réutilisation libre,
+  # y compris commerciale, en citant la source et en signalant les modifications ; droits à libérer à part pour des
+  # personnes physiques identifiables ou des œuvres de tiers ; noms, logos et marques exclus).
+  eu-tam:
+    name: "Aides d'État : module de transparence de la Commission européenne (TAM)"
+    publisher: "Commission européenne (DG Concurrence)"
+    url: "https://webgate.ec.europa.eu/competition/transparency/public?lang=fr"
+    licence: "CC BY 4.0 (politique de réutilisation de la Commission, décision 2011/833/UE)"
+    cadence: "Continue (publication par les autorités nationales)"
+    optional: true      # pas d'instantané : la construction continue sans ces aides
+    fetch:
+      kind: tam-search
+      url: "https://webgate.ec.europa.eu/competition/transparency/public"
+      format: csv-per-siren
+      pause_s: 1.2
+    expected_columns: [Country, "Aid Measure Title", "SA.Number", "Ref-no.", "National ID", "Name of the beneficiary",
+      "Beneficiary Type", "Aid Instrument", "Objectives of the Aid", "Nominal Amount, expressed as full amount",
+      "Aid element, expressed as full amount", Currency, "Date of granting", "Granting Authority Name",
+      "Published Date", "Entrusted Entity", "Financial Intermediaries"]
+    limits:
+      - "Seules les aides d'État individuelles au-delà des seuils de publication européens y figurent (100 000 € par aide octroyée depuis 2024, 500 000 € auparavant ; seuils plus bas en agriculture et pêche) : les petites aides n'y sont pas."
+      - "Le montant publié est l'« élément d'aide » : pour une subvention, le montant attribué ; pour un prêt, une avance remboursable ou une garantie, son équivalent-subvention, bien plus bas que la somme prêtée."
+      - "Les avantages fiscaux sont souvent publiés par fourchette (ex. 500 000 à 1 000 000 €) : Sillage affiche la fourchette et ne l'additionne jamais."
+      - "Interrogé uniquement par SIREN, pour les entreprises ayant une page : une aide publiée sous un autre identifiant (SIRET, nom seul) n'est pas retrouvée."
+      - "Une aide de l'ADEME publiée aussi dans ce registre (même SIREN, même montant à 1 € près, même date ou régime de l'ADEME) n'est comptée qu'une fois, sous l'ADEME."
+
+  # Bénéficiaires des fonds de l'UE gérés directement par la Commission (Financial Transparency System), fichiers
+  # annuels de ~110 Mo lus en flux : seules les lignes dont le pays du bénéficiaire est la France sont gardées (le
+  # fichier complet n'est jamais stocké) ; son URL, sa taille et son sha256 sont dans le manifeste. Licence : idem.
+  eu-fts:
+    name: "Bénéficiaires des fonds européens en gestion directe (Financial Transparency System)"
+    publisher: "Commission européenne (DG Budget)"
+    url: "https://ec.europa.eu/budget/financial-transparency-system/"
+    licence: "CC BY 4.0 (politique de réutilisation de la Commission, décision 2011/833/UE)"
+    cadence: "Annuelle"
+    optional: true
+    fetch:
+      kind: fts-yearly
+      url: "https://ec.europa.eu/budget/financial-transparency-system/download/{year}_FTS_dataset_en.csv"
+      format: csv-gz-per-year
+      years: [2014, 2025]
+      country: France
+    expected_columns: ["Year", "Name of beneficiary", "Main registration number of beneficiary",
+      "VAT number of beneficiary", "Beneficiary country", "Beneficiary’s contracted amount (EUR)",
+      "Subject of grant or contract", "Responsible department", "Programme name", "Type of contract*"]
+    limits:
+      - "Quelques libellés sont publiés avec un caractère illisible dans le fichier de la Commission : Sillage les montre tels quels."
+      - "Seuls les fonds gérés directement par la Commission et ses agences y figurent (Horizon Europe, Erasmus+, LIFE, Europe créative…) : les fonds européens gérés par la France ou les régions (FEDER, FSE+, PAC) n'y sont pas."
+      - "Rapprochement par SIREN uniquement, tiré du numéro de TVA intracommunautaire (FRxx + SIREN) ou du numéro d'immatriculation : un bénéficiaire publié sans l'un ni l'autre n'est pas rattaché."
+      - "Seules les subventions (« Action Grant », « Operating Grant ») sont des aides ; les marchés passés par la Commission sont gardés à part et ne sont jamais additionnés aux aides."
+      - "Le montant est la part contractuelle du bénéficiaire dans l'engagement, l'année où il est engagé, pas une somme versée ; un projet en consortium n'est compté que pour la part du bénéficiaire."
+
+  # Radar (liens entre élus et décisions publiques), territoire pilote Bordeaux. Pas de page du site : `sillage radar` écrit
+  # out/pod/radar-deliberations.json et out/pod/radar-elus.json, lus par la synchronisation du pod. optional : `sillage build` s'en passe.
+  bordeaux-deliberations:
+    name: "Délibérations du conseil municipal de Bordeaux"
+    publisher: "Bordeaux Métropole (opendata.bordeaux-metropole.fr)"
+    url: "https://opendata.bordeaux-metropole.fr/explore/dataset/bor_deliberations/"
+    licence: "Licence Ouverte 2.0"
+    cadence: "Après chaque séance du conseil"
+    optional: true
+    fetch:
+      kind: ods-export
+      domain: "https://opendata.bordeaux-metropole.fr"
+      dataset: "bor_deliberations"
+      format: csv
+    expected_columns: [coll_nom, coll_siret, tech_delibs_dde_numero, tech_delibs_dde_dt_vote, tech_delibs_rap_com_princip,
+      tech_delibs_dde_titre, tech_delibs_dde_resultat, vote_complement, delib_url, sea_dt_fin]
+    limits:
+      - "Un numéro de délibération n'est pas unique : il est parfois réutilisé pour un rapport reporté à une autre séance. Sillage ne garde que les lignes avec une date de vote, et identifie une délibération par son numéro et sa date de vote."
+      - "La colonne « rapporteur ou commission » nomme une commission ou une délégation, pas une personne : elle n'est pas reprise comme rapporteur."
+      - "Le jeu ne publie ni montant ni bénéficiaire : Sillage n'en déduit aucun à partir de l'intitulé."
+      - "Les élus qui ne prennent pas part au vote ne sont indiqués que lorsque le texte libre du champ « vote_complement » le dit (« non participation au vote de … »), et pour la période couverte par ce texte. Son absence ne prouve rien."
+      - "Sillage ne retient comme délibérations du Radar que celles dont l'intitulé parle d'un bail, d'une location, d'une occupation, d'une vente, d'une cession ou d'un transfert de bien : la règle retenue est notée sur chaque enregistrement. Un intitulé peut contenir ces mots sans concerner un bien, ou n'en pas contenir."
+
+  bordeaux-metropole-deliberations:
+    name: "Délibérations du conseil de Bordeaux Métropole"
+    publisher: "Bordeaux Métropole (opendata.bordeaux-metropole.fr)"
+    url: "https://opendata.bordeaux-metropole.fr/explore/dataset/met_deliberations/"
+    licence: "Licence Ouverte 2.0"
+    cadence: "Après chaque séance du conseil"
+    optional: true
+    fetch:
+      kind: ods-export
+      domain: "https://opendata.bordeaux-metropole.fr"
+      dataset: "met_deliberations"
+      format: csv
+    expected_columns: [coll_nom, coll_siret, tech_delibs_dde_numero, tech_delibs_dde_dt_vote, tech_delibs_rap_com_princip,
+      tech_delibs_dde_titre, tech_delibs_dde_resultat, vote_complement, delib_url, sea_dt_fin]
+    limits:
+      - "Un numéro de délibération n'est pas unique : il est parfois réutilisé pour un rapport reporté à une autre séance. Sillage ne garde que les lignes avec une date de vote, et identifie une délibération par son numéro et sa date de vote."
+      - "La colonne « rapporteur ou commission » nomme une commission, pas une personne : elle n'est pas reprise comme rapporteur."
+      - "Le jeu ne publie ni montant ni bénéficiaire : Sillage n'en déduit aucun à partir de l'intitulé."
+      - "Ce jeu ne contient aucune mention « non participation au vote » : aucun élu déporté n'y est renseigné. Quelques lignes indiquent des élus « ayant quitté la séance avant le vote » ; ce n'est pas la même chose, et Sillage ne le reprend pas."
+      - "Sillage ne retient comme délibérations du Radar que celles dont l'intitulé parle d'un bail, d'une location, d'une occupation, d'une vente, d'une cession ou d'un transfert de bien : la règle retenue est notée sur chaque enregistrement. Un intitulé peut contenir ces mots sans concerner un bien, ou n'en pas contenir."
+
+  rne-conseillers-municipaux:
+    name: "Répertoire national des élus : conseillers municipaux"
+    publisher: "data.gouv.fr (ministère de l'Intérieur)"
+    url: "https://www.data.gouv.fr/datasets/5c34c4d1634f4173183a64f1/"
+    licence: "Licence Ouverte 2.0"
+    cadence: "Mise à jour après chaque changement déclaré par les préfectures"
+    optional: true
+    fetch:
+      kind: datagouv-resource
+      dataset: "5c34c4d1634f4173183a64f1"
+      resource_title: "elus-conseillers-municipaux-cm.csv"
+      format: csv
+      max_bytes: 100000000
+    expected_columns: ["Code de la commune", "Libellé de la commune", "Nom de l'élu", "Prénom de l'élu", "Date de naissance",
+      "Date de début du mandat", "Libellé de la fonction"]
+    reconciliation:   # Bordeaux, code INSEE 33063 : 65 sièges au conseil municipal (relevé du 23/12/2026 : 65 lignes)
+      insee: "33063"
+      count_between: [60, 70]
+    limits:
+      - "Le répertoire ne décrit que les mandats en cours : il n'a pas l'historique. Les élus d'un mandat précédent n'y figurent plus, et le Radar ne peut pas les rattacher à des délibérations plus anciennes."
+      - "Seuls le nom, le prénom, la fonction et les dates du mandat sont repris. La date de naissance sert en mémoire à distinguer deux élus homonymes ; elle n'est écrite nulle part."
+      - "La date de fin de mandat n'est pas publiée : elle est laissée vide, jamais estimée."
+      - "Le fichier fait environ 65 Mo pour toute la France ; Sillage n'en garde que les lignes de Bordeaux."
+
+  rne-conseillers-communautaires:
+    name: "Répertoire national des élus : conseillers communautaires"
+    publisher: "data.gouv.fr (ministère de l'Intérieur)"
+    url: "https://www.data.gouv.fr/datasets/5c34c4d1634f4173183a64f1/"
+    licence: "Licence Ouverte 2.0"
+    cadence: "Mise à jour après chaque changement déclaré par les préfectures"
+    optional: true
+    fetch:
+      kind: datagouv-resource
+      dataset: "5c34c4d1634f4173183a64f1"
+      resource_title: "elus-conseillers-communautaires-epci.csv"
+      format: csv
+      max_bytes: 100000000
+    expected_columns: ["N° SIREN", "Libellé de l'EPCI", "Nom de l'élu", "Prénom de l'élu", "Date de naissance",
+      "Date de début du mandat", "Libellé de la fonction"]
+    reconciliation:   # Bordeaux Métropole, SIREN 243300316 (relevé du 23/12/2026 : 103 lignes)
+      siren: "243300316"
+      count_between: [90, 120]
+    limits:
+      - "Le répertoire ne décrit que les mandats en cours : il n'a pas l'historique."
+      - "Seuls le nom, le prénom, la fonction et les dates du mandat sont repris. La date de naissance sert en mémoire à distinguer deux élus homonymes ; elle n'est écrite nulle part."
+      - "La date de fin de mandat n'est pas publiée : elle est laissée vide, jamais estimée."
+      - "Les conseillers de la Métropole sont élus dans les communes membres : Sillage garde tous ceux de Bordeaux Métropole, pas seulement ceux de Bordeaux."
+
+  rne-maires:
+    name: "Répertoire national des élus : maires"
+    publisher: "data.gouv.fr (ministère de l'Intérieur)"
+    url: "https://www.data.gouv.fr/datasets/5c34c4d1634f4173183a64f1/"
+    licence: "Licence Ouverte 2.0"
+    cadence: "Mise à jour après chaque changement déclaré par les préfectures"
+    optional: true
+    fetch:
+      kind: datagouv-resource
+      dataset: "5c34c4d1634f4173183a64f1"
+      resource_title: "elus-maires-mai.csv"
+      format: csv
+      max_bytes: 100000000
+    expected_columns: ["Code de la commune", "Libellé de la commune", "Nom de l'élu", "Prénom de l'élu", "Date de naissance",
+      "Date de début du mandat", "Date de début de la fonction"]
+    limits:
+      - "Ce fichier ne sert qu'à recouper la fonction de maire déjà lue dans le fichier des conseillers municipaux ; aucun enregistrement n'en est tiré seul."
+
+  # Locaux et parcelles des personnes morales (DGFiP, fichiers fonciers MAJIC) : retraitement unifié publié par un
+  # tiers sur data.gouv.fr. Les deux fichiers (203 Mo et 383 Mo) ne sont jamais téléchargés : DuckDB les lit à
+  # distance et seules les lignes de la commune (INSEE 33063) sont gardées ; URL, taille et Last-Modified de chaque
+  # fichier amont sont dans le manifeste. Licence Ouverte 2.0.
+  biens-personnes-morales:
+    name: "Locaux et parcelles des personnes morales, Bordeaux (retraitement unifié des fichiers de la DGFiP)"
+    publisher: "Retraitement par un tiers sur data.gouv.fr (jeu 6900772ca5c4fa6c5687b3bd) des fichiers de la Direction générale des finances publiques ; fichiers officiels d'origine : jeu 605d268f4661cf23272817c3"
+    url: "https://www.data.gouv.fr/datasets/6900772ca5c4fa6c5687b3bd"
+    licence: "Licence Ouverte 2.0 (Etalab)"
+    cadence: "Annuelle (situation au 1er janvier)"
+    optional: true
+    fetch:
+      kind: parquet-remote
+      dataset: 6900772ca5c4fa6c5687b3bd
+      format: parquet
+      insee: "33063"
+    expected_columns: ["millesime", "code_insee", "section", "numero_parcelle", "prefixe", "numero_siren",
+      "code_droit", "code_droit_libelle", "groupe_personne_code", "groupe_personne_libelle", "denomination",
+      "forme_juridique", "forme_juridique_libelle", "numero_voirie", "indice_de_repetition", "code_voie_majic",
+      "nature_voie", "nom_voie"]
+    limits:
+      - "Seules les personnes morales sont nommées : les biens des personnes physiques ne figurent pas dans ces fichiers, et un bien absent n'est donc pas un bien sans propriétaire."
+      - "La situation est celle du 1er janvier de l'année du millésime : une vente, un bail ou un changement de propriétaire plus récent n'y apparaît pas."
+      - "Retraitement par un tiers des fichiers de la DGFiP, pas la source officielle d'origine : le contenu n'est pas garanti identique, il est à confronter au fichier officiel avant toute citation."
+      - "Le fichier ne donne pas la nature du local (bureau, logement, commerce) : tous les biens sont typés « autre ». Un propriétaire sans SIREN valide (numéro fictif commençant par U, absent) n'est pas rattaché et n'est pas publié."
+      - "Le droit indiqué (propriétaire, emphytéote, gestionnaire, usufruitier…) varie : seuls les locaux où la personne morale figure comme propriétaire sont repris dans le Radar."
+  # Sillage · Avis d'attribution. Aucune page de collecte : `sillage avis` lit l'API publique du BOAMP et écrit
+  # out/avis/index.json (contrat DECP → avis officiel). Licence vérifiée le 23/12/2026 sur la fiche data.gouv.fr du jeu
+  # « BOAMP » (id 559390f9c751df0139a453ba, Premier ministre / DILA) : « fr-lo », Licence Ouverte. La copie du portail
+  # ODS (boamp-datadila.opendatasoft.com) n'affiche pas de licence dans ses métadonnées, elle reprend ce jeu.
+  avis-boamp:
+    name: "Bulletin officiel des annonces des marchés publics (BOAMP), avis d'attribution"
+    publisher: "Direction de l'information légale et administrative (DILA), Premier ministre"
+    url: "https://www.data.gouv.fr/datasets/559390f9c751df0139a453ba/"
+    licence: "Licence Ouverte 2.0 (Etalab)"
+    cadence: "Quotidienne"
+    optional: true
+    fetch:
+      kind: avis-boamp
+      format: custom
+      url: "https://boamp-datadila.opendatasoft.com/api/explore/v2.1/catalog/datasets/boamp/records"
+    limits:
+      - "Le fichier DECP ne donne ni lien ni numéro d'avis : le lien est reconstitué, jamais publié par l'acheteur. Il n'est posé que si l'acheteur concorde (SIRET lu à la place de l'acheteur dans l'avis ; même SIREN avec un autre établissement seulement si titulaire, montant et objet concordent tous ; à défaut de numéro dans l'avis, nom normalisé identique), si la publication est à 60 jours au plus de la notification, et si au moins deux des trois éléments suivants concordent : titulaire, montant à 1 % près, mots de l'objet. Une clé seule ne suffit jamais ; en cas de deux avis aussi concordants l'un que l'autre, aucun lien n'est posé."
+      - "Beaucoup de marchés n'ont pas d'avis d'attribution au BOAMP (procédures adaptées sous les seuils, publication sur le seul profil d'acheteur) : l'absence de lien ne veut pas dire que l'avis n'existe pas. Sur 300 marchés tirés au hasard, 16 % sont reliés ; sur les contrats affichés par le site, 18 %."
+      - "Un avis peut couvrir plusieurs lots. Le lien est marqué « lot » quand le titulaire et le montant de la ligne correspondent à un lot de l'avis, « notice » quand il s'agit de l'avis du marché sans que le lot soit confirmé : le site doit écrire « avis du marché » dans ce second cas."
+      - "Environ la moitié des avis européens (eForms) n'ont pas de SIRET d'acheteur exploitable : ils ne sont rapprochés que par le nom de l'acheteur."
+      - "Les avis sont lus par mois (export du jeu, depuis novembre 2023, environ 80 Mo gardés après réduction) : un avis publié après la dernière lecture n'apparaît qu'à la lecture suivante."
+      - "TED (recherche publique, CC BY 4.0) a été essayé sur 98 marchés de plus d'un million d'euros : 5 liens seulement, trop peu pour mesurer une précision ; il n'est pas utilisé."
+
+  # Sillage · Médias, repères (propriété des médias, identité CPPAP, vérifications déjà publiées). Aucune page du site :
+  # `sillage medias-reperes` écrit out/pod/medias-reperes.json, lu par la synchronisation commune du pod. Ces sources
+  # sont collectées par cette commande (kind medias-reperes), pas par `sillage collect` ; optional : `build` s'en passe.
+  # Licence vérifiée le 23/12/2026 : le README du dépôt dit « Licence ODC-By : Open Data Commons Attribution License (ODC-By v1.0) »
+  # et LICENSE.txt est le texte ODC-By 1.0 ; la copie data.gouv porte la licence « odc-by ». Réutilisation permise avec
+  # attribution (le dépôt GitHub affiche « Other » faute de reconnaissance automatique du texte, ce n'est pas une restriction).
+  mdiplo-medias-francais:
+    name: "Médias français : qui possède quoi ?"
+    publisher: "Le Monde diplomatique et Acrimed (dépôt GitHub mdiplo/Medias_francais)"
+    url: "https://github.com/mdiplo/Medias_francais"
+    licence: "ODC-By 1.0 (Open Data Commons Attribution License) : attribution à Le Monde diplomatique / Acrimed requise"
+    cadence: "Irrégulière (dernière mise à jour : décembre 2024)"
+    optional: true
+    fetch:
+      kind: medias-reperes
+      format: custom
+      base: "https://raw.githubusercontent.com/mdiplo/Medias_francais/master/"
+    expected_tables:
+      medias.tsv: [Nom, Type, Periodicite, Echelle, Disparu]
+      organisations.tsv: [nom]
+      organisation-media.tsv: [origine, qualificatif, valeur, cible]
+      personnes.tsv: [Nom]
+      personne-media.tsv: [origine, qualificatif, valeur, cible]
+      personne-organisation.tsv: [origine, qualificatif, valeur, cible]
+    reconciliation:   # plage de médias encore publiés attendue ; 23/12/2026 : voir le test
+      min_media: 150
+      max_media: 300
+    limits:
+      - "La carte choisit la lisibilité plutôt que l'exhaustivité : seuls des médias d'information qui « font l'opinion » y figurent ; titres et groupes indépendants et presse alternative sont absents. Ne pas lire une absence comme une indépendance."
+      - "Seuls les liens capitalistiques aux principaux actionnaires sont saisis. Sillage ne garde que le propriétaire direct qui est une organisation ; les parts et la chaîne jusqu'aux personnes physiques ne sont pas écrites dans le pod."
+      - "La base ne publie aucun SIREN : les sociétés propriétaires reçoivent un identifiant propre (sillage-owner), jamais rapproché d'une société par le nom."
+      - "Les personnes physiques et familles publiées comme actionnaires sont mises à part pour décision humaine."
+
+  cppap-presse:
+    name: "Liste des publications de presse et des services de presse en ligne (CPPAP)"
+    publisher: "Ministère de la Culture (Commission paritaire des publications et agences de presse), data.gouv.fr"
+    url: "https://www.data.gouv.fr/datasets/liste-des-publications-de-presse-et-des-services-de-presse-en-ligne"
+    licence: "Licence Ouverte v2.0 (Etalab)"
+    cadence: "Mensuelle"
+    optional: true
+    fetch:
+      kind: medias-reperes
+      format: custom
+      url: "https://ministere-culture.s3.sbg.io.cloud.ovh.net/PRESSE/liste_des_publications_de_presse_inscrites.csv"
+    expected_columns: [editeur, siret, nom_du_titre_de_presse, statut_inscription, numero_cppap, qualification, url_spel, categorie_publication, type_de_presse]
+    limits:
+      - "Rapprochement avec un média par le nom du titre, seulement si exactement un titre inscrit porte ce nom normalisé : une homonymie ou un titre renommé peut échapper ou fausser le rapprochement. Radio et télévision n'ont pas de numéro CPPAP et ne sont pas rapprochées."
+      - "Le SIRET (donc le SIREN de l'éditeur) n'est publié que pour une partie des titres inscrits ; sans lui, l'éditeur n'est pas lié."
+      - "« IPG » vient de la qualification ou de la catégorie publiées ; l'absence de mention n'est pas un jugement."
+
+  factcheck-lemonde-verification:
+    name: "Le Monde, rubrique Vérification (Les Décodeurs)"
+    publisher: "Le Monde"
+    url: "https://www.lemonde.fr/verification/"
+    licence: "Flux RSS public de l'éditeur ; seules les métadonnées (titre, lien, date) sont gardées, le texte n'est pas conservé"
+    cadence: "Quotidienne (20 derniers articles du flux)"
+    optional: true
+    reviewer: "Les Décodeurs (Le Monde)"
+    fetch: {kind: medias-reperes, format: custom, url: "https://www.lemonde.fr/verification/rss_full.xml"}
+    limits:
+      - "Le flux ne donne que les 20 derniers articles de la rubrique, dont certains sont des dossiers et non des vérifications d'une affirmation précise ; aucun verdict structuré : aucun verdict n'est enregistré."
+
+  factcheck-liberation-checknews:
+    name: "Libération, CheckNews"
+    publisher: "Libération"
+    url: "https://www.liberation.fr/checknews/"
+    licence: "Flux RSS public de l'éditeur ; seules les métadonnées (titre, lien, date) sont gardées, le texte n'est pas conservé"
+    cadence: "Quotidienne (50 derniers articles du flux)"
+    optional: true
+    reviewer: "CheckNews (Libération)"
+    fetch: {kind: medias-reperes, format: custom, url: "https://www.liberation.fr/arc/outboundfeeds/rss/category/checknews/"}
+    limits:
+      - "CheckNews répond à des questions de lecteurs : un article n'est pas toujours la vérification d'une affirmation. Aucun verdict structuré : aucun verdict n'est enregistré."
+
+  factcheck-franceinfo-vrai-ou-fake:
+    name: "franceinfo, Vrai ou faux"
+    publisher: "franceinfo (France Télévisions, Radio France)"
+    url: "https://www.franceinfo.fr/vrai-ou-fake/"
+    licence: "Flux RSS public de l'éditeur ; seules les métadonnées (titre, lien, date) sont gardées, le texte n'est pas conservé"
+    cadence: "Quotidienne"
+    optional: true
+    reviewer: "Vrai ou faux (franceinfo)"
+    fetch: {kind: medias-reperes, format: custom, url: "https://www.franceinfo.fr/vrai-ou-fake.rss"}
+    limits:
+      - "Aucun verdict structuré dans le flux : aucun verdict n'est enregistré ; le titre « VRAI OU FAUX » n'en est pas un."
+      - "Non joignables par un flux public au 23/12/2026 : AFP Factuel et 20 Minutes Fake Off (accès refusé aux clients automatiques), TF1 Les Vérificateurs (pas de flux trouvé). Non contournés."
+
+  # Aides à la presse (ministère de la Culture) : deux jeux sur data.gouv.fr (copie de data.culture.gouv.fr), CSV en « ; »
+  # (UTF-8 avec BOM). Lus le 24/12/2026 avec leurs notices annuelles (.doc/.docx des jeux ; celles de 2020 à 2023 des
+  # titres sont sur data.culture.gouv.fr, injoignables ce jour-là : la page renvoie du HTML).
+  aides-presse-titres:
+    name: "Aides à la presse : titres de presse aidés (2015 à 2023)"
+    publisher: "Ministère de la Culture (DGMIC), data.gouv.fr"
+    url: "https://www.data.gouv.fr/datasets/aides-a-la-presse-classement-des-titres-de-presse-aides"
+    licence: "Licence Ouverte (Etalab), identifiant data.gouv fr-lo"
+    cadence: "Annuelle (une année de plus à chaque publication)"
+    optional: true
+    fetch:
+      kind: datagouv-resource
+      dataset: "aides-a-la-presse-classement-des-titres-de-presse-aides"
+      resource_title: "aides-a-la-presse-classement-des-titres-de-presse-aides.csv"
+      format: csv
+      delimiter: ";"   # lu avec le module csv (DuckDB ne reconnaît pas l'en-tête sur plusieurs lignes)
+      max_bytes: 5000000
+    expected_columns:
+      - "identifiant"
+      - "Bénéficiaires"
+      - "Aides directes (1) (en €)"
+      - "Dont aides au pluralisme (aides directes) (en €)"
+      - "Dont aide à l'exemplaire porté (aide au portage avant 2023) (aides directes) (en €)"
+      - "Dont aide à l'exemplaire posté (aides directes) (en €)"
+      - "Dont FSDP (aides directes) (en €)"
+      - "Dont FSEIP (aides directes) (en €)"
+      - "Aide filière (aide à la distribution) (2) (en €)"
+      - "Aide exceptionnelle papier (3) (en €)"
+      - "Aide à la modernisation sociale (4) (en €)"
+      - "Aide exceptionnelle au bénéfice de certains éditeurs de presse (5) (en €)"
+      - "Aide exceptionnelle au bénéfice des titres de presse ultra-marins (6) (en €)"
+      - "Total des aides individuelles (1) + (2) + (3) + (4) + (5) + (6) (en €)"
+      - "Diffusion annuelle (en exemplaires)"
+      - "Aide par exemplaire (en €)"
+      - "Groupes ou sociétés de presse d'appartenance"
+      - "Année"
+    reconciliation:
+      min_rows: 3988   # 24/12/2026 : 2015 à 2023 ; une lecture plus courte est refusée
+      # Chiffre que la description du jeu donne pour une année (« En 2022, le ministère de la Culture a versé en 2022 un total
+      # d'aides directes de 110,4 M€ dont 28 M€ [...] aides au pluralisme, 51 M€ pour les aides au transport et la diffusion
+      # et 31,4 M€ pour les aides à l'investissement »), mis en regard de la somme des lignes : l'écart est dit, pas corrigé.
+      stated_total: {year: 2022, amount: 110400000, label: "Total d'aides directes versé en 2022, d'après la description du jeu"}
+    limits:
+      - "Le jeu ne liste que les titres que le ministère rattache à une aide directe, à l'aide à la distribution de la presse quotidienne nationale ou à l'aide à la modernisation sociale : un titre sans ligne n'est pas prouvé sans aide."
+      - "Les aides non rattachables à un titre ne sont pas dans les lignes (projets collectifs, agences de presse, programmes d'incubation non rattachés à un groupe : montants dans les notices annuelles). L'aide au transport postal est versée globalement à La Poste (119 M€ en 2016, 103,8 M€ en 2019 selon les notices) et n'est pas ventilée par titre."
+      - "La diffusion annuelle est la diffusion totale imprimée, en France et à l'étranger, abonnements pdf compris, d'après l'ACPM ; elle est vide pour la presse en ligne et les titres hors ACPM (notices 2016 et 2019)."
+      - "Le jeu ne contient aucun montant d'avantage fiscal ni de taux de TVA."
+
+  aides-presse-groupes:
+    name: "Aides à la presse : groupes et sociétés de presse aidés (2016 à 2019)"
+    publisher: "Ministère de la Culture (DGMIC), data.gouv.fr"
+    url: "https://www.data.gouv.fr/datasets/aides-a-la-presse-classement-des-principaux-groupes-de-presse-aides"
+    licence: "Licence Ouverte (Etalab), identifiant data.gouv fr-lo"
+    cadence: "Annuelle (le jeu s'arrête à 2019 au 24/12/2026)"
+    optional: true
+    fetch:
+      kind: datagouv-resource
+      dataset: "aides-a-la-presse-classement-des-principaux-groupes-de-presse-aides"
+      resource_title: "aides-a-la-presse-classement-des-principaux-groupes-de-presse-aides.csv"
+      format: csv
+      delimiter: ";"
+      max_bytes: 1000000
+    expected_columns:
+      - "Groupe ou société de presse"
+      - "Aides directes (1) (en €)"
+      - "Dont aides au pluralisme (en €)"
+      - "Dont aide au portage - Titres (en €)"
+      - "Dont aide au portage - Réseaux (en €)"
+      - "Dont FSDP (en €)"
+      - "Dont FSEIP (programmes d'incubation)"
+      - "Aide filière (aide à la distribution) (2) (en €)"
+      - "Aide aux tiers (modernisation sociale) (3) (en €)"
+      - "Total des aides (1) + (2) + (3) (en €)"
+      - "Année"
+    reconciliation:
+      min_rows: 125
+    limits:
+      - "Le jeu ne retient que des groupes et sociétés au-dessus d'un seuil de montant (notices 2016 et 2019) ; il s'arrête en 2019."
+
+  ofgl-communes:
+    name: "Comptes consolidés des communes (2018 à 2025)"
+    publisher: "Observatoire des finances et de la gestion publique locales (OFGL), à partir des balances comptables de la DGFiP"
+    url: "https://data.ofgl.fr/explore/dataset/ofgl-base-communes-consolidee/"
+    licence: "Licence Ouverte 2.0"
+    cadence: "Annuelle, avec des corrections en cours d'année"
+    optional: true
+    fetch:
+      kind: ods-export
+      domain: "https://data.ofgl.fr"
+      dataset: "ofgl-base-communes-consolidee"
+      format: parquet
+      # 13,5 millions de lignes dans la table : seuls les neuf montants affichés sont demandés
+      split_by: exer   # une année à la fois : une coupure ne fait perdre qu'une année
+      select: "exer,dep_code,dep_name,epci_code,epci_name,tranche_population,com_code,com_name,siren,insee,agregat,montant,ptot"
+      where: 'agregat in ("Dépenses totales hors remb","Recettes totales hors emprunts","Dépenses de fonctionnement","Recettes de fonctionnement","Frais de personnel","Dépenses d''équipement","Impôts et taxes","Concours de l''Etat","Encours de dette")'
+    expected_columns: [exer, dep_code, dep_name, epci_code, epci_name, tranche_population, com_code, com_name, siren, insee,
+      agregat, montant, ptot]
+    limits:
+      - "Une commune qui confie des services à son intercommunalité dépense moins elle-même : deux communes de même taille ne rendent pas forcément les mêmes services."
+      - "Le budget principal et les budgets annexes de la commune (eau, remontées mécaniques, camping…) sont additionnés, sans compter deux fois ce qu'ils se versent. Les comptes de l'intercommunalité et du centre d'action sociale n'y sont pas."
+      - "Euros de chaque année, sans correction de la hausse des prix."
+      - "Depuis 2019, Paris est à la fois une commune et un département : ses montants ne se comparent pas à ceux des autres communes, et le total national augmente cette année-là pour cette raison."
+      - "Un montant par habitant est élevé dans une commune touristique ou très peu peuplée : il est divisé par les seuls habitants."
+      - "Les communes sont celles de 2025. Pour les communes regroupées depuis, les années d'avant additionnent les anciennes communes."
+      - "Selon l'OFGL, il manque les comptes de Brunet et Geloux pour 2025, et ceux de Cugand, Peynier et Osmery pour 2024."
+
+  # Sillage · Innovation, mesures d'avancée. Aucune page ne lit `sillage collect` pour ces sources : `sillage innovation`
+  # les interroge toutes (kind innovation), garde chaque réponse sous data/raw/innovation/<jour>/ et écrit
+  # out/pages/innovation-mesures.json. Licences et adresses vérifiées le 27/12/2026 (voir la page de chaque source).
+  innovation-eurostat:
+    name: "Eurostat, séries annuelles de l'Innovation (énergie, santé, entreprises, agriculture, climat, déchets, matières, voitures, recherche, brevets)"
+    publisher: "Eurostat (données transmises par les instituts nationaux)"
+    url: "https://ec.europa.eu/eurostat/web/main/data/database"
+    licence: "CC BY 4.0"
+    cadence: "Annuelle : chaque table change une à quatre fois par an, la dernière année publiée a un à trois ans de retard selon la table"
+    optional: true
+    fetch:
+      kind: innovation
+      format: json
+    limits:
+      - "Les dernières années sont souvent provisoires ou estimées (drapeaux p et e d'Eurostat, gardés dans le fichier)."
+      - "Une rupture de série (drapeau b) signale un changement de méthode : ne pas lire la différence comme une avancée."
+  innovation-owid:
+    name: "Our World in Data, séries de prix et de coûts (panneaux solaires, cellules de batterie, génome)"
+    publisher: "Our World in Data (Global Change Data Lab), d'après l'agence internationale des énergies renouvelables, Rupert Way (université d'Oxford) et l'institut américain du génome"
+    url: "https://ourworldindata.org/grapher/solar-pv-prices"
+    licence: "CC BY 4.0 (Our World in Data) ; données d'origine : domaine public (institut du génome), CC BY 4.0 (Rupert Way, Farmer et Lafond), CC BY 3.0 (Nemet), © IRENA pour les prix des panneaux depuis 2010"
+    cadence: "Annuelle pour les prix des panneaux et des batteries ; la série du génome est arrêtée depuis 2022"
+    optional: true
+    fetch:
+      kind: innovation
+      format: csv
+    limits:
+      - "Our World in Data recolle plusieurs sources : la méthode peut changer d'une année à l'autre dans une même série."
+  innovation-ctgov:
+    name: "ClinicalTrials.gov, essais cliniques déclarés"
+    publisher: "Bibliothèque nationale de médecine des États-Unis (NIH)"
+    url: "https://clinicaltrials.gov/"
+    licence: "Données publiques, réutilisation libre (conditions d'utilisation de ClinicalTrials.gov)"
+    cadence: "Quotidienne (le registre) ; Sillage compte par année de début d'essai"
+    optional: true
+    fetch:
+      kind: innovation
+      format: json
+    limits:
+      - "Seuls les essais déclarés à ce registre sont comptés ; depuis 2023 les essais de l'Union européenne vont aussi dans un registre européen."
+  innovation-openalex:
+    name: "OpenAlex, catalogue mondial des publications scientifiques"
+    publisher: "OurResearch (OpenAlex)"
+    url: "https://openalex.org/"
+    licence: "CC0 (domaine public)"
+    cadence: "Continue (mise à jour hebdomadaire du catalogue) ; une année récente se complète pendant des mois"
+    optional: true
+    fetch:
+      kind: innovation
+      format: json
+    limits:
+      - "Sans clé, l'interface partage un petit budget quotidien par adresse réseau : Sillage ne fait qu'une dizaine d'appels de comptage par semaine."
+      - "Le sujet de chaque article est attribué par un algorithme d'OpenAlex ; il évolue d'une version à l'autre."
+  innovation-cordis:
+    name: "CORDIS, projets de recherche financés par l'Union européenne (Horizon Europe et Horizon 2020)"
+    publisher: "Office des publications de l'Union européenne (CORDIS)"
+    url: "https://cordis.europa.eu/"
+    licence: "CC BY 4.0"
+    cadence: "Mensuelle (archives régénérées chaque mois)"
+    optional: true
+    fetch:
+      kind: innovation
+      format: zip
+    limits:
+      - "Montants prévus dans les contrats signés (contribution nette de l'Union), pas des paiements."
+
+  # Sillage · Qui possède la France ? Aucune page ne lit `sillage collect` pour ces sources : `sillage propriete` lit les trois copies
+  # complètes de GLEIF (data/raw/propriete/<jour>/), `sillage possede` interroge Eurostat (data/raw/possede/<jour>/) et lit
+  # curated/possede-references.yaml. Adresses et licences vérifiées le 28/12/2026.
+  propriete-gleif:
+    name: "GLEIF, copies complètes des identifiants d'entités juridiques : entités (niveau 1), liens de consolidation et raisons d'absence de lien (niveau 2)"
+    publisher: "Fondation GLEIF (Global Legal Entity Identifier Foundation)"
+    url: "https://www.gleif.org/en/lei-data/gleif-golden-copy"
+    licence: "CC0 (domaine public) : GLEIF publie ces données sans condition de réutilisation, selon sa politique d'accès aux données ; à relire à chaque changement de sa page"
+    cadence: "Quotidienne (une copie complète chaque jour à 8 h UTC) ; Sillage la lit une fois par semaine"
+    optional: true
+    fetch:
+      kind: propriete
+      format: zip
+    limits:
+      - "GLEIF dit qui consolide les comptes d'une société (contrôle), pas qui détient quelle part du capital."
+      - "Une raison d'absence de lien n'est pas « pas de mère »."
+      - "Seules les sociétés qui ont un identifiant GLEIF y figurent : surtout les grands groupes, les banques et les sociétés cotées."
+      - "Les noms de personnes ne sont jamais publiés ; les liens « géré par » (fonds) ne sont pas lus."
+  propriete-annuaire:
+    name: "Annuaire des entreprises : sociétés qui dirigent une société (président, gérant, associé, administrateur)"
+    publisher: "Annuaire des entreprises (DINUM), d'après le registre du commerce et des sociétés et l'Insee"
+    url: "https://recherche-entreprises.api.gouv.fr"
+    licence: "Licence Ouverte 2.0"
+    cadence: "Continue (le registre se met à jour chaque jour) ; Sillage relit chaque société tous les 21 à 34 jours, à moins de 7 requêtes par seconde"
+    optional: true
+    fetch:
+      kind: propriete
+      format: json
+    limits:
+      - "« Dirigée par » n'est pas « possédée par » : une société présidente ou gérante est souvent la mère, ce n'est pas une preuve de capital."
+      - "Les dirigeants qui sont des personnes ne sont ni lus, ni gardés, ni publiés ; seules les sociétés au SIREN valide figurent."
+      - "Les administrateurs et membres de conseil siègent, ils ne dirigent pas seuls : leurs liens sont à part (administree-par)."
+  possede-eurostat:
+    name: "Eurostat, comptes nationaux : actions et parts de fonds par secteur (nasa_10_f_bs), revenus distribués (nasa_10_nf_tr), entreprises sous contrôle étranger (fats_ctrl)"
+    publisher: "Eurostat (données transmises par l'Insee et la Banque de France)"
+    url: "https://ec.europa.eu/eurostat/databrowser/view/nasa_10_f_bs"
+    licence: "CC BY 4.0"
+    cadence: "Annuelle pour les trois jeux ; les comptes financiers et non financiers sont aussi publiés chaque trimestre, la dernière année est provisoire"
+    optional: true
+    fetch:
+      kind: possede
+      format: json
+    limits:
+      - "Les comptes ne disent pas qui possède quelle société : l'actif de chaque secteur mêle titres français et étrangers."
+      - "La valeur des sociétés non cotées est estimée."
+      - "Le contrôle étranger compte les entreprises de l'industrie, de la construction et des services marchands ; le nombre total d'entreprises n'est pas comparable avant et après 2021."
+  possede-references:
+    name: "Banque de France (Bulletin 267/4, CAC 40) et Insee (Focus n° 393, entreprises sous contrôle étranger), chiffres lus à la main"
+    publisher: "Banque de France ; Insee"
+    url: "https://www.banque-france.fr/system/files/2026-12/BDF267-4_CAC40_web.pdf"
+    licence: "Banque de France : citation autorisée avec la source, conditions de réutilisation à confirmer ; Insee : Licence ouverte Etalab 2.0"
+    cadence: "Annuelle (le bulletin sur le CAC 40 paraît en fin d'année, le Focus de l'Insee une fois par an) ; saisie à la main dans curated/possede-references.yaml"
+    optional: true
+    fetch:
+      kind: possede
+      format: yaml
+    limits:
+      - "Aucune série lisible par une machine : chaque chiffre est recopié avec sa page et sa date."
+      - "Participations de l'État : aucun jeu ouvert, daté et lisible par une machine n'a été trouvé."
+
+unavailable:
+  - name: "Data.Subvention"
+    reason: "API réservée aux agents publics (HTTP 401) : non utilisée."
+  - name: "Registre des bénéficiaires effectifs"
+    reason: "Accès public fermé : non utilisé."
+  - name: "LFI / loi de règlement en données détaillées"
+    reason: "Aucune version lisible par machine n'est publiée : le budget affiché est celui du PLF."

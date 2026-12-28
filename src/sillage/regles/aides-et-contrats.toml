@@ -1,0 +1,45 @@
+id = "aides-et-contrats"
+titre = "Une entreprise reçoit à la fois des aides et des contrats publics"
+cherche = "Une entreprise contrôlée par un groupe dont la société mère est à l'étranger, qui reçoit de gros montants de contrats publics ET des aides ou subventions publiques."
+besoin = ["argent", "propriete"]
+explications = [
+  "Beaucoup de grandes entreprises reçoivent les deux : une aide à l'innovation ou à la transition d'un côté, des marchés de l'autre. Ce sont deux guichets différents.",
+  "Les aides ne sont pas décidées par les mêmes services que les marchés.",
+  "Des aides de l'Union européenne ou des impôts non payés ne sont pas dans ces données : le total est un minimum.",
+  "Les montants plafonds et les accords-cadres ne sont pas additionnés dans les contrats.",
+]
+phrase = "{nom} a reçu {aides_fr} euros d'aides publiques ({nb_aides} lignes) et {contrats_fr} euros de contrats à montant fiable ({nb_contrats} lignes). Groupe : {groupe_nom} ({groupe_pays})."
+
+sql = """
+WITH s AS (
+  SELECT receveur_siren AS siren,
+         coalesce(sum(montant_fiable) FILTER (WHERE titre IN ('aide', 'subvention')), 0) AS aides, sum(lignes) FILTER (WHERE titre IN ('aide', 'subvention')) AS nb_aides,
+         coalesce(sum(montant_fiable) FILTER (WHERE titre = 'contrat'), 0) AS contrats, sum(lignes) FILTER (WHERE titre = 'contrat') AS nb_contrats
+  FROM argent WHERE receveur_siren IS NOT NULL GROUP BY 1)
+SELECT s.siren AS cle, s.siren, NULL::VARCHAR AS lieu, coalesce(o.nom, 'Une entreprise non nommée') AS nom, s.aides, s.nb_aides, s.contrats, s.nb_contrats,
+       s.aides / s.contrats AS part_aides, coalesce(g.groupe_nom, 'non connu') AS groupe_nom, g.groupe_pays AS groupe_pays
+FROM s LEFT JOIN organisations o ON o.siren = s.siren JOIN groupes g ON g.siren = s.siren
+WHERE g.groupe_pays IS NOT NULL AND g.groupe_pays <> 'FR' AND s.aides >= $aides_min AND s.contrats >= $contrats_min AND s.aides / s.contrats >= $part_aides_min
+"""
+preuves = """
+SELECT p.cle, json_object('table', 'argent', 'titre', a.titre, 'source', a.source, 'annee', a.annee, 'payeur_siren', a.payeur_siren,
+                          'payeur_nom', a.payeur_nom, 'lignes', a.lignes, 'montant_fiable', a.montant_fiable)::VARCHAR AS ligne,
+       adresse_source(a.source) AS adresse
+FROM pistes p JOIN argent a ON a.receveur_siren = p.siren AND a.montant_fiable > 0
+ORDER BY a.montant_fiable DESC
+"""
+
+[seuils.aides_min]
+valeur = 100000
+origine = "choix de Sillage : au moins 100 000 euros d'aides à montant fiable. Une fois le pays de la société mère exigé, la règle ne rend plus de milliers de situations."
+
+[seuils.contrats_min]
+valeur = 10000000
+origine = "choix de Sillage : au moins 10 millions d'euros de contrats à montant fiable."
+
+[seuils.part_aides_min]
+valeur = 0.05
+origine = "choix de Sillage : les aides pèsent au moins 5 % des contrats : en dessous, l'aide est petite à côté du marché."
+
+[note]
+mesure = "Sans le pays de la mère (table propriete absente à l'écriture), la règle rendait 42 situations avec 1 million d'euros d'aides et 10 millions de contrats : 10 lues sur 10 étaient ordinaires (aides de la transition énergétique à des sociétés d'énergie, subventions à une association qui rend le service). C'est le pays de la mère qui apporte quelque chose : la règle l'exige. Non mesurée sur de vraies données de propriété."

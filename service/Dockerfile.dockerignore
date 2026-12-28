@@ -1,0 +1,10 @@
+# The build context is the repository root: only what the Dockerfile copies goes in.
+*
+!service/*.py
+!service/pyproject.toml
+!service/uv.lock
+!src/sillage/__init__.py
+!src/sillage/config.py
+!src/sillage/fraicheur.py
+!src/sillage/pistes.py
+!src/sillage/regles/*.toml

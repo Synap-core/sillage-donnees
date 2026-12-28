@@ -1,0 +1,124 @@
+{
+ "fetchedAt": "2026-12-27T22:14:07Z",
+ "items": {
+  "es-peh": {
+   "file": "es-peh.json",
+   "url": "https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/nrg_bal_peh?format=JSON&lang=EN&geo=FR&geo=EU27_2020&unit=GWH&nrg_bal=GEP&siec=TOTAL&siec=N900H&siec=RA000&siec=RA130",
+   "date": "2026-12-17",
+   "sha256": "8d861105d32abd635331da8d1081c5650e9d3384624ae7992ae0400121d7becd",
+   "bytes": 9296
+  },
+  "es-chaleur": {
+   "file": "es-chaleur.json",
+   "url": "https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/nrg_ind_ren?format=JSON&lang=EN&geo=FR&geo=EU27_2020&nrg_bal=REN_HEAT_CL",
+   "date": "2026-12-18",
+   "sha256": "28cabcd1984488b848120dda90053e8b891264c0ad04f30afcc90b1a7f166841",
+   "bytes": 4487
+  },
+  "es-voitures": {
+   "file": "es-voitures.json",
+   "url": "https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/road_eqr_carpda?format=JSON&lang=EN&geo=FR&geo=EU27_2020&mot_nrg=TOTAL&mot_nrg=ELC",
+   "date": "2026-12-13",
+   "sha256": "b43fac3d20b5c8ecf6cb91b5e4b783226d35548dd34286f28fb4d3b37beeaef5",
+   "bytes": 3620
+  },
+  "es-ia": {
+   "file": "es-ia.json",
+   "url": "https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/isoc_eb_ai?format=JSON&lang=EN&geo=FR&geo=EU27_2020&size_emp=GE10&indic_is=E_AI_TANY&unit=PC_ENT",
+   "date": "2026-06-15",
+   "sha256": "52b3a062ef1b3d0ccf1c14819d3d9a8411b0276bc2fb63d2caa35acbf93f0d2b",
+   "bytes": 3460
+  },
+  "es-brevets": {
+   "file": "es-brevets.json",
+   "url": "https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/sdg_09_40?format=JSON&lang=EN&geo=FR&geo=EU27_2020&coop_ptn=APPL&unit=P_MHAB",
+   "date": "2026-03-24",
+   "sha256": "5aabdb0bc654e21c3d6067a8d00d4a481b1d840fac2dbc042e174110fe91cb45",
+   "bytes": 6462
+  },
+  "es-bio": {
+   "file": "es-bio.json",
+   "url": "https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/org_cropar?format=JSON&lang=EN&geo=FR&geo=EU27_2020&crops=UAAXK0000&unit=PC_UAA&agprdmet=TOTAL",
+   "date": "2026-11-18",
+   "sha256": "db01e4e8024822fba53d9cf3c0bc23359fdf0d5561a2a6332a182e8bee79e758",
+   "bytes": 4073
+  },
+  "es-ges": {
+   "file": "es-ges.json",
+   "url": "https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/sdg_13_10?format=JSON&lang=EN&geo=FR&unit=T_HAB&src_crf=TOTXMEMO",
+   "date": "2026-12-09",
+   "sha256": "fd304d0c5518b4fa931ad08f817f2d4af9bbacb70e2a51c9c9872119150d8f73",
+   "bytes": 5362
+  },
+  "es-cancer": {
+   "file": "es-cancer.json",
+   "url": "https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/hlth_cd_asdr2?format=JSON&lang=EN&geo=FR&geo=EU27_2020&sex=T&age=TOTAL&icd10=C",
+   "date": "2026-06-08",
+   "sha256": "eab014dbbacc9ceb9d246201940b1608c874422030a490415617524ac5f08326",
+   "bytes": 3848
+  },
+  "es-rd": {
+   "file": "es-rd.json",
+   "url": "https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/rd_e_gerdtot?format=JSON&lang=EN&geo=FR&geo=EU27_2020&unit=PC_GDP&sectperf=TOTAL",
+   "date": "2026-12-07",
+   "sha256": "d0ebaa18ace1bf1839cf8ef81316cdad10db4ebfd9091ffba821ce63cad57902",
+   "bytes": 6150
+  },
+  "es-circulaire": {
+   "file": "es-circulaire.json",
+   "url": "https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/cei_srm030?format=JSON&lang=EN&geo=FR&geo=EU27_2020",
+   "date": "2026-11-30",
+   "sha256": "a59fb11555d8bf0e333bc40cb13da05bb4cd934eb3573774c941da4d4c76458e",
+   "bytes": 5945
+  },
+  "es-recyclage": {
+   "file": "es-recyclage.json",
+   "url": "https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/cei_wm011?format=JSON&lang=EN&geo=FR&geo=EU27_2020",
+   "date": "2026-10-15",
+   "sha256": "f2d4285ad58ac7e59cc692bfc79d731bcb2387b40f919e714e20f7f3b5612470",
+   "bytes": 5629
+  },
+  "owid-solaire": {
+   "file": "owid-solaire.csv",
+   "url": "https://ourworldindata.org/grapher/solar-pv-prices",
+   "date": "2026-10-23",
+   "sha256": "0f5e1d692d66f181a3df0667e50820b5b697f6cf2aafe99e767490edde82e538",
+   "bytes": 1539
+  },
+  "owid-batterie": {
+   "file": "owid-batterie.csv",
+   "url": "https://ourworldindata.org/grapher/price-of-lithium-ion-battery-cells",
+   "date": "2025-11-19",
+   "sha256": "085df47edfe07ea9346e333630a9e91495c9b9e0de2711f98c99993209eb8092",
+   "bytes": 976
+  },
+  "owid-genome": {
+   "file": "owid-genome.csv",
+   "url": "https://ourworldindata.org/grapher/cost-of-sequencing-a-full-human-genome",
+   "date": "2023-11-28",
+   "sha256": "ab82c4eb753a05ad5313c213003521a202a95f041e043a6febb101dad795db8c",
+   "bytes": 656
+  },
+  "ctgov": {
+   "file": "ctgov.json",
+   "url": "https://clinicaltrials.gov/api/v2/studies",
+   "date": "2026-12-22",
+   "sha256": "f0b8ee3a038994230f84808c67b30d5e4823280428e80a101bb24be1276cd09e",
+   "bytes": 588
+  },
+  "openalex": {
+   "file": "openalex.json",
+   "url": "https://api.openalex.org/works",
+   "date": "2026-12-27",
+   "sha256": "3c51ea5173d642fb5041ae9b69066313e4ec69030ab4cf407418d9dc615e7cf3",
+   "bytes": 493
+  },
+  "cordis": {
+   "file": "cordis.json",
+   "url": "https://cordis.europa.eu/data/",
+   "date": "2026-12-04",
+   "sha256": "38909d49a3b441f2af6499b5f87d930498c5ca2d44a2fb439cdbdd0f1376d86d",
+   "bytes": 1789
+  }
+ }
+}

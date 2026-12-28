@@ -1,0 +1,58 @@
+id = "depenses-commune-par-habitant"
+titre = "La dépense courante par habitant d'une commune change beaucoup d'une année à l'autre"
+cherche = "Une commune dont la dépense courante par habitant (salaires, achats, subventions versées, intérêts : sans les travaux), entre les deux dernières années connues, change bien plus que celle des communes de même taille."
+besoin = ["lieux"]
+explications = [
+  "Un service repris ou rendu à l'intercommunalité, à un syndicat ou à une régie : le personnel et les achats passent d'un budget à l'autre.",
+  "Un transfert de compétence à l'intercommunalité (eau, déchets, école) déplace la dépense hors de la commune.",
+  "Un changement de la façon de compter : fusion de communes, budget annexe rattaché ou détaché.",
+  "Un petit nombre d'habitants : quelques dizaines de personnes en plus ou en moins déplacent le chiffre par habitant.",
+]
+phrase = "{nom} ({departement}) : la dépense courante par habitant passe de {avant_fr} à {apres_fr} euros entre {annee_avant} et {annee}, soit {rapport_fr} fois le chiffre de l'année d'avant. Dans les communes de même taille, le rapport habituel est {typique_rapport_fr} (écart : {ecart_fr} écarts types robustes)."
+
+sql = """
+WITH y AS (SELECT max(annee) AS an FROM lieux WHERE fonctionnement IS NOT NULL),
+b AS (
+  SELECT l1.code, l1.nom, l1.departement, l1.strate, l1.siren, l0.annee AS annee_avant, l1.annee AS annee,
+         l0.fonctionnement::DOUBLE / l0.population AS avant, l1.fonctionnement::DOUBLE / l1.population AS apres,
+         ln((l1.fonctionnement::DOUBLE / l1.population) / (l0.fonctionnement::DOUBLE / l0.population)) AS lr
+  FROM lieux l1 JOIN lieux l0 ON l0.code = l1.code AND l0.annee = l1.annee - 1, y
+  WHERE l1.annee = y.an AND NOT l1.fusion AND NOT l0.fusion
+    AND l0.population >= $population_min AND l1.population >= $population_min AND l0.fonctionnement >= $depenses_min AND l1.fonctionnement >= $depenses_min
+    AND abs(l1.population - l0.population)::DOUBLE / l0.population <= $population_change_max),
+m AS (SELECT strate, median(lr) AS med, median(abs(lr - (SELECT median(lr) FROM b b2 WHERE b2.strate = b.strate))) * 1.4826 AS mad FROM b GROUP BY strate)
+SELECT b.code AS cle, b.siren, b.code AS lieu, b.nom, b.departement, b.annee_avant, b.annee, round(b.avant) AS avant, round(b.apres) AS apres,
+       exp(b.lr) AS rapport, exp(m.med) AS typique_rapport, round((b.lr - m.med) / m.mad, 1) AS ecart
+FROM b JOIN m USING (strate)
+WHERE m.mad > 0 AND abs(b.lr - m.med) / m.mad >= $ecarts_min AND abs(exp(b.lr - m.med)) NOT BETWEEN 1 / $rapport_min AND $rapport_min
+"""
+preuves = """
+SELECT p.cle, json_object('table', 'lieux', 'code', l.code, 'nom', l.nom, 'annee', l.annee, 'population', l.population, 'depenses', l.depenses,
+                          'equipement', l.equipement, 'fonctionnement', l.fonctionnement, 'dette', l.dette)::VARCHAR AS ligne,
+       adresse_source('ofgl') AS adresse
+FROM pistes p JOIN lieux l ON l.code = p.cle AND l.annee IN (p.annee_avant, p.annee)
+ORDER BY l.annee
+"""
+
+[seuils.population_min]
+valeur = 500
+origine = "choix de Sillage : en dessous de 500 habitants, quelques foyers changent le chiffre par habitant."
+
+[seuils.depenses_min]
+valeur = 500000
+origine = "choix de Sillage : au moins 500 000 euros de dépenses courantes chaque année."
+
+[seuils.population_change_max]
+valeur = 0.05
+origine = "choix de Sillage : la population ne bouge pas de plus de 5 % entre les deux années, sinon c'est un autre territoire."
+
+[seuils.ecarts_min]
+valeur = 5
+origine = "choix de Sillage : au moins 5 écarts types robustes (médiane des écarts absolus × 1,4826) hors de ce que font les communes de même taille. En dessous de 3, la règle rend environ une commune sur vingt."
+
+[seuils.rapport_min]
+valeur = 1.5
+origine = "choix de Sillage : le changement est d'au moins moitié en plus ou en moins par rapport au rapport habituel de la taille."
+
+[note]
+choix_du_poste = "Première version sur la dépense totale : les 17 situations lues étaient toutes un chantier (équipement : 80 à 95 % de la hausse). Remplacée par la dépense courante."

@@ -1,0 +1,7 @@
+# Third-party actions are pinned by full commit hash: this keeps the hashes up to date, one pull request a month.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: monthly }
+    open-pull-requests-limit: 3

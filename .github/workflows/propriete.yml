@@ -1,0 +1,61 @@
+# Who controls the companies the site follows, every week: the three GLEIF golden copies (entities, consolidation links,
+# reasons for no link; CC0, about 580 MB, read as a stream) -> checks -> the public store (propriete.json, its own group)
+# and the table maison/propriete.parquet (kept 7 days as an artifact: companies only, public data). No pod write, no AI.
+# The run fails, and GitHub mails the owner, when a copy changes shape, a file does not have the rows GLEIF announces, a check
+# fails, or the publication would lose more than 5 % of the links (src/sillage/publish.py).
+# Second source, kept apart: the annuaire des entreprises (companies that DIRECT a company: not who owns it), under 7 requests a second.
+# Its answers are cached between runs (each company is asked again every 21 to 34 days): the first run is long (about 10 minutes), the next ones add a few minutes.
+# A pull request that touches these files does everything but publish (no secret). Its unit tests are run by the shared `tests` workflow.
+name: propriete
+on:
+  schedule:
+    - cron: "53 2 * * 3"   # Wednesday: no other job of the store runs then (votes 03:37 is a few minutes long)
+  pull_request:
+    paths: [".github/workflows/propriete.yml", "src/sillage/propriete.py", "src/sillage/dirigeants.py", "src/sillage/siren.py", "contract/propriete.ts", "pyproject.toml", "uv.lock"]
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Collect, derive and check, but publish nothing"
+        type: boolean
+        default: true
+permissions:
+  contents: read
+env:
+  UV_FROZEN: "1"
+concurrency:
+  group: propriete-${{ github.event_name == 'pull_request' && github.ref || 'publication' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25   # 2 to 5 minutes measured on pull requests; the first full run, with an empty cache, is about 10
+    environment: ${{ github.event_name == 'pull_request' && 'verification' || 'publication' }}   # only `publication` holds the store's secret
+    env:
+      DRY_RUN: ${{ github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.dry_run) }}
+      SILLAGE_DATA_URL: ${{ vars.SILLAGE_DATA_URL }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false }
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+        with: { enable-cache: true, cache-dependency-glob: uv.lock }
+      - name: Keep the annuaire's answers between runs (only companies, never a person)
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: data/cache/dirigeants.json
+          key: dirigeants-${{ github.run_id }}
+          restore-keys: dirigeants-
+      - run: uv run --no-dev sillage propriete
+      - name: Publish to the public store
+        env:
+          BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}
+        run: |
+          flags=(--only propriete)
+          if [ "$DRY_RUN" = "true" ]; then flags+=(--dry-run); fi
+          uv run --no-dev sillage publish "${flags[@]}"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: ${{ github.event_name == 'schedule' && !cancelled() }}
+        with:
+          name: maison-propriete
+          path: out/maison/propriete.parquet
+          if-no-files-found: ignore
+          retention-days: 7

@@ -1,0 +1,17 @@
+data/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+out/runs/
+out/aggregates/
+out/aggregates.tmp/
+out/economie/
+out/pod/
+out/medias/
+.sync-state/
+out/pages/
+out/pays/
+out/contrats/
+out/maison/
+private/

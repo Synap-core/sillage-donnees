@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:dc="http://purl.org/dc/elements/1.1/"><channel><title>Alpha Info (fictif)</title>
+<item><title>Le pont de Vaucelles fermé après la crue de la Sorne</title>
+<link>https://alpha.example/societe/pont-vaucelles-ferme?utm_source=rss#haut</link>
+<pubDate>Mon, 14 Dec 2026 08:00:00 +0100</pubDate><category>Société</category><dc:creator>Prénom Inventé</dc:creator>
+<description>&lt;p&gt;La préfecture de la Marne-Imaginaire a fermé le pont &lt;b&gt;de Vaucelles&lt;/b&gt; ce lundi matin. Texte volontairement long pour dépasser la limite de deux cent quarante caractères : lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua, ut enim ad minim veniam.&lt;/p&gt;</description></item>
+<item><title>Le festival de Quimperlay annonce sa programmation</title>
+<link>https://alpha.example/culture/festival-quimperlay/</link>
+<pubDate>Mon, 14 Dec 2026 09:30:00 +0100</pubDate><description>Dix groupes inventés à l'affiche.</description></item>
+</channel></rss>
