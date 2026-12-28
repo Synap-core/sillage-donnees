@@ -299,20 +299,6 @@ class OutletsInfo(Model):
     limits: list[str]
 
 
-class FactCheck(Model):
-    title: str
-    publisher: str
-    date: IsoDay
-    url: Url
-
-
-class FactChecks(Model):
-    sources: list[PageSource]
-    total: int
-    limits: list[str]
-    items: list[FactCheck]
-
-
 class MediasPage(Model):
     version: int
     generatedAt: Stamp
@@ -320,6 +306,5 @@ class MediasPage(Model):
     topics: Topics
     spread: Spread
     ownership: Ownership | None
-    factChecks: FactChecks
     outlets: list[MediaOutlet] | None = None
     outletsInfo: OutletsInfo | None = None

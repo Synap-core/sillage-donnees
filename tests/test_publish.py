@@ -556,3 +556,15 @@ def test_a_failing_store_is_retried_with_a_growing_pause(monkeypatch):
     assert sleeps == [1, 2, 4]
     # and the read-back waits are the ones declared
     assert publish.READ_BACK_WAITS == (0, 5, 15, 30, 30)
+
+
+def test_the_retired_fact_checks_leave_the_published_file_once_and_only_with_the_flag(store, tmp_path, capsys):
+    """The Médias file used to carry the fact-check lists: losing them is refused, accepted once with --retrait, then the flag excuses nothing."""
+    write_page(tmp_path, "medias", day="2026-12-20", factChecks={"total": 79}, outlets=[{"slug": "lexpress", "articles": 90}])
+    assert cli.main(["publish"]) == 0
+    write_page(tmp_path, "medias", day="2026-12-21", outlets=[{"slug": "lexpress", "articles": 90}])
+    assert cli.main(["publish", "--only", "medias"]) == 1
+    assert "factChecks.total 79 -> absent" in capsys.readouterr().err
+    assert cli.main(["publish", "--only", "medias", "--retrait"]) == 0
+    write_page(tmp_path, "medias", day="2026-12-22", spread={"articles": 5}, outlets=[{"slug": "lexpress", "articles": 5}])
+    assert cli.main(["publish", "--only", "medias", "--retrait"]) == 1  # worn out: the open outlets are protected again

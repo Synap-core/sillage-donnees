@@ -819,43 +819,6 @@ sources:
       - "Le SIRET (donc le SIREN de l'éditeur) n'est publié que pour une partie des titres inscrits ; sans lui, l'éditeur n'est pas lié."
       - "« IPG » vient de la qualification ou de la catégorie publiées ; l'absence de mention n'est pas un jugement."
 
-  factcheck-lemonde-verification:
-    name: "Le Monde, rubrique Vérification (Les Décodeurs)"
-    publisher: "Le Monde"
-    url: "https://www.lemonde.fr/verification/"
-    licence: "Flux RSS public de l'éditeur ; seules les métadonnées (titre, lien, date) sont gardées, le texte n'est pas conservé"
-    cadence: "Quotidienne (20 derniers articles du flux)"
-    optional: true
-    reviewer: "Les Décodeurs (Le Monde)"
-    fetch: {kind: medias-reperes, format: custom, url: "https://www.lemonde.fr/verification/rss_full.xml"}
-    limits:
-      - "Le flux ne donne que les 20 derniers articles de la rubrique, dont certains sont des dossiers et non des vérifications d'une affirmation précise ; aucun verdict structuré : aucun verdict n'est enregistré."
-
-  factcheck-liberation-checknews:
-    name: "Libération, CheckNews"
-    publisher: "Libération"
-    url: "https://www.liberation.fr/checknews/"
-    licence: "Flux RSS public de l'éditeur ; seules les métadonnées (titre, lien, date) sont gardées, le texte n'est pas conservé"
-    cadence: "Quotidienne (50 derniers articles du flux)"
-    optional: true
-    reviewer: "CheckNews (Libération)"
-    fetch: {kind: medias-reperes, format: custom, url: "https://www.liberation.fr/arc/outboundfeeds/rss/category/checknews/"}
-    limits:
-      - "CheckNews répond à des questions de lecteurs : un article n'est pas toujours la vérification d'une affirmation. Aucun verdict structuré : aucun verdict n'est enregistré."
-
-  factcheck-franceinfo-vrai-ou-fake:
-    name: "franceinfo, Vrai ou faux"
-    publisher: "franceinfo (France Télévisions, Radio France)"
-    url: "https://www.franceinfo.fr/vrai-ou-fake/"
-    licence: "Flux RSS public de l'éditeur ; seules les métadonnées (titre, lien, date) sont gardées, le texte n'est pas conservé"
-    cadence: "Quotidienne"
-    optional: true
-    reviewer: "Vrai ou faux (franceinfo)"
-    fetch: {kind: medias-reperes, format: custom, url: "https://www.franceinfo.fr/vrai-ou-fake.rss"}
-    limits:
-      - "Aucun verdict structuré dans le flux : aucun verdict n'est enregistré ; le titre « VRAI OU FAUX » n'en est pas un."
-      - "Non joignables par un flux public au 23/12/2026 : AFP Factuel et 20 Minutes Fake Off (accès refusé aux clients automatiques), TF1 Les Vérificateurs (pas de flux trouvé). Non contournés."
-
   # Aides à la presse (ministère de la Culture) : deux jeux sur data.gouv.fr (copie de data.culture.gouv.fr), CSV en « ; »
   # (UTF-8 avec BOM). Lus le 24/12/2026 avec leurs notices annuelles (.doc/.docx des jeux ; celles de 2020 à 2023 des
   # titres sont sur data.culture.gouv.fr, injoignables ce jour-là : la page renvoie du HTML).

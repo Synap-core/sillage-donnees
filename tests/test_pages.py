@@ -166,13 +166,6 @@ def test_ownership_by_type_without_names():
     assert o.coverage.owner.known == 2 and "Untel" not in o.model_dump_json()
 
 
-def test_fact_checks_once_each_newest_first():
-    item = lambda n, d: {"title": "T", "url": f"https://example.org/{n}", "date": d}  # noqa: E731
-    f = pages.fact_checks([("A", [item(1, "2026-12-01"), item(2, "2026-12-03")], SOURCE),
-                           ("B", [item(1, "2026-12-01")], SOURCE)])
-    assert [(x.publisher, x.date) for x in f.items] == [("A", "2026-12-03"), ("A", "2026-12-01")]
-
-
 # ─── Fiches of the outlets ─────────────────────────────────────────────────────
 
 PANEL = [{"id": i, "name": n, "type": "national presse", "site": f"https://{i}.example.org",
@@ -201,7 +194,7 @@ def _fiche_page(owners=None, coverage=pages.COVERAGE):
     panel, subjects, spread = pages.topics(arts, PANEL, win)
     cards, info = pages.outlets(win[0], win[2], PANEL, subjects, owners, coverage)
     page = m.MediasPage(version=m.PAGES_VERSION, generatedAt="2026-12-20T12:00:00Z", panel=panel, topics=subjects,
-                        spread=spread, ownership=None, factChecks=m.FactChecks(sources=[], total=0, limits=[], items=[]),
+                        spread=spread, ownership=None,
                         outlets=cards, outletsInfo=info)
     return page
 
@@ -357,7 +350,19 @@ def test_the_old_file_without_outlets_still_validates():
 
 def test_the_new_fields_are_optional_in_the_contract():
     ts = _interfaces()["MediasPage"]
-    assert ts["outlets"][0] and ts["outletsInfo"][0] and not ts["factChecks"][0]
+    assert ts["outlets"][0] and ts["outletsInfo"][0]
+    assert "factChecks" not in ts, "the fact-check lists are no longer part of the contract"
+
+
+def test_a_published_file_that_still_has_the_fact_checks_is_never_made_again_and_only_compared_without_them():
+    doc = _fiche_page().model_dump(mode="json", by_alias=True)
+    assert "factChecks" not in doc, "a new file never carries the field"
+    doc["factChecks"] = {"sources": [], "total": 79, "limits": [], "items": []}  # the file published before
+    with pytest.raises(ValueError):
+        m.MediasPage.model_validate(doc)  # the contract no longer knows it: a new file with it is refused
+    assert "factChecks" not in pages.without_withdrawn(doc) and pages.without_withdrawn(doc) != doc
+    gone = {k: v for k, v in doc.items() if k != "factChecks"}
+    assert pages.without_withdrawn(gone) == gone, "once it is gone the exception wears out"
 
 
 def _verify_failed(page, monkeypatch=None):

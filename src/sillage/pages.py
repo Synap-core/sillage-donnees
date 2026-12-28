@@ -27,8 +27,6 @@ MODELS = {"radar": m.RadarPage, "medias": m.MediasPage}
 MAX_BYTES = 1_500_000
 WINDOW_DAYS = 7
 MAX_TOPICS = 150  # the most recent: keeps the file small whatever the week holds
-FACT_CHECK_DESKS = ("factcheck-franceinfo-vrai-ou-fake", "factcheck-lemonde-verification",
-                    "factcheck-liberation-checknews")
 Result = tuple[str, bool, str]
 
 BODIES = {"bordeaux": ("ville", "Ville de Bordeaux"), "bordeaux-metropole": ("metropole", "Bordeaux Métropole (28 communes)")}
@@ -451,17 +449,6 @@ def ownership_block(tables: dict[str, list[dict]], source: m.PageSource) -> m.Ow
         ])
 
 
-def fact_checks(feeds: list[tuple[str, list[dict], m.PageSource]]) -> m.FactChecks:
-    items: dict[str, m.FactCheck] = {}
-    for publisher, entries, _ in feeds:
-        for i in entries:
-            items.setdefault(i["url"], m.FactCheck(title=i["title"], publisher=publisher, date=i["date"], url=i["url"]))
-    rows = sorted(items.values(), key=lambda f: (f.date, f.url), reverse=True)
-    return m.FactChecks(sources=[s for _, _, s in feeds], total=len(rows), items=rows, limits=[
-        "Vérifications publiées par ces rédactions, lues dans leurs flux publics : les plus récentes seulement, pas leurs archives.",
-        "Titre, rédaction, date et lien : aucun verdict n'est repris ni déduit."])
-
-
 def build_medias(store: Path = flux.STORE) -> m.MediasPage:
     config = flux.load_panel()
     articles = flux.open_articles(store, config)
@@ -476,14 +463,8 @@ def build_medias(store: Path = flux.STORE) -> m.MediasPage:
         owners = ownership_block(tables, _source(ownership.MDIPLO, found[1]))
         owner_map = owner_types_by_name(tables)
         stamps.append(found[1].fetchedAt)
-    feeds = []
-    for sid in FACT_CHECK_DESKS:
-        if found := latest(sid):
-            reviewer = load_sources()[sid].raw["reviewer"]
-            feeds.append((reviewer, json.loads(found[0].read_text()), _source(sid, found[1])))
-            stamps.append(found[1].fetchedAt)
     return m.MediasPage(version=m.PAGES_VERSION, generatedAt=_stamp(stamps), panel=panel, topics=subjects, spread=spread,
-                        ownership=owners, factChecks=fact_checks(feeds),
+                        ownership=owners,
                         **dict(zip(("outlets", "outletsInfo"), outlets(win[0], win[2], config, subjects, owner_map))))
 
 
@@ -578,6 +559,8 @@ def access_problems(page: m.MediasPage) -> list[str]:
 def without_withdrawn(live: dict, panel: list[dict] | None = None) -> dict:
     """The published page as if only the open outlets had been read: what the loss rules must compare with, the one time
     outlets are withdrawn. Once the new page is out it changes nothing: those outlets have no article any more."""
+    # The fact-check lists are no longer read: the published file may carry them once more, and the comparison leaves them out.
+    live = {k: v for k, v in live.items() if k != "factChecks"}
     cards = live.get("outlets")
     if not cards:
         return live
@@ -637,7 +620,7 @@ def verify(name: str, body: bytes) -> list[Result]:
         total = sum(b.articles for b in page.spread.buckets)
         shown = page.topics.published
         out.append((f"pages:{name}:comptes", page.spread.articles > 0 and total == (page.spread.articles if shown else 0) and len(page.topics.items) <= page.topics.total,
-                    f"{page.spread.articles} articles, {page.topics.total} sujets, {page.factChecks.total} vérifications"))
+                    f"{page.spread.articles} articles, {page.topics.total} sujets"))
         closed = access_problems(page)
         out.append((f"pages:{name}:acces", not closed,
                     f"{sum(c.access == 'ouvert' for c in page.outlets or [])} médias ouverts, rien des autres" if not closed

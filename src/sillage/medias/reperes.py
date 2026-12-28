@@ -1,4 +1,5 @@
-"""`sillage medias-reperes`: outlet ownership + published fact-checks → out/pod/medias-reperes.json.
+"""`sillage medias-reperes`: outlet ownership → out/pod/medias-reperes.json. (The fact-check feeds of three newsrooms are no longer
+read: their sites reserve automatic reading.)
 
 One generic format for the shared pod sync: {methodVersion, generatedAt, sources, records[]}. Each source is fetched on
 its own (a dead one is reported and the rest go on, using its last snapshot when there is one); then everything is
@@ -16,7 +17,6 @@ from ..config import OUT
 from ..manifest import load_sources
 from ..snapshot import latest, now_iso
 from . import ownership as own
-from . import verifs
 
 METHOD_VERSION = 1
 FILE = OUT / "pod" / "medias-reperes.json"
@@ -28,22 +28,19 @@ Result = tuple[str, bool, str]
 
 def source_ids() -> dict[str, list[str]]:
     ids = [k for k, v in load_sources().items() if v.fetch["kind"] == KIND]
-    return {"ownership": [i for i in ids if i in (own.MDIPLO, own.CPPAP)],
-            "feeds": [i for i in ids if i not in (own.MDIPLO, own.CPPAP)]}
+    return {"ownership": [i for i in ids if i in (own.MDIPLO, own.CPPAP)]}
 
 
 def collect(get: Callable[[str], bytes] = own.Get) -> list[Result]:
     """Fetch every source independently; a failure is a result, never an exception."""
     src, out = load_sources(), []
-    for sid in [*source_ids()["ownership"], *source_ids()["feeds"]]:
+    for sid in source_ids()["ownership"]:
         f = src[sid].fetch
         try:
             if sid == own.MDIPLO:
                 m = own.fetch_mdiplo(get=get, base=f["base"])
-            elif sid == own.CPPAP:
-                m = own.fetch_cppap(f["url"], get=get)
             else:
-                m = verifs.fetch_feed(sid, f["url"], get=get)
+                m = own.fetch_cppap(f["url"], get=get)
             out.append((f"collect:{sid}", True, f"{m.rows} lignes, sha256 {m.sha256[:12]}"))
         except Exception as exc:  # noqa: BLE001 - one dead source must not stop the others
             snap = "dernier instantané conservé" if latest(sid) else "aucun instantané"
@@ -77,17 +74,6 @@ def derive() -> tuple[dict, list[Result], list[dict]]:
             results.append(("schema:ownership", True, "colonnes attendues présentes"))
         except (ValueError, KeyError) as exc:
             results.append(("schema:ownership", False, str(exc)))
-    for sid in source_ids()["feeds"]:
-        if found := snap(sid):
-            try:
-                items = json.loads(found[0].read_text())
-                if not items or any(set(i) != {"title", "url", "date"} for i in items):
-                    raise ValueError("instantané sans titre/url/date")
-                seen = {r["externalId"] for r in recs}  # the same URL in two feeds is one fact-check (first desk wins)
-                recs += [r for r in verifs.records(items, src[sid].raw["reviewer"]) if r["externalId"] not in seen]
-                used[sid] = found[1]
-            except (ValueError, KeyError) as exc:
-                results.append((f"schema:{sid}", False, str(exc)))
     recs.sort(key=lambda r: r["externalId"])
     doc = {"methodVersion": METHOD_VERSION, "generatedAt": now_iso(),
            "sources": {sid: {"sha256": m.sha256, "lastUpdated": m.lastUpdated, "fetchedAt": m.fetchedAt}
@@ -104,8 +90,8 @@ def verify(doc: dict, people: list[dict]) -> list[Result]:
     out: list[Result] = []
     media = [r for r in recs if r["profileSlug"] == "media-outlet"]
     out.append(("medias:ids-uniques", len(ids) == len(set(ids)), f"{len(ids)} enregistrements"))
-    out.append(("medias:ids-formes", all(re.fullmatch(r"(sillage-media|sillage-owner|sillage-factcheck):[a-z0-9-]+|insee-siren:\d{9}", i)
-                                        for i in ids), "sillage-media:<slug>, sillage-factcheck:<hash>, insee-siren:<siren>"))
+    out.append(("medias:ids-formes", all(re.fullmatch(r"(sillage-media|sillage-owner):[a-z0-9-]+|insee-siren:\d{9}", i)
+                                        for i in ids), "sillage-media:<slug>, insee-siren:<siren>"))
     if own.MDIPLO in doc["sources"]:
         out.append(("medias:nombre", rec["min_media"] <= len(media) <= rec["max_media"],
                     f"{len(media)} médias (attendu {rec['min_media']}-{rec['max_media']})"))
@@ -116,11 +102,6 @@ def verify(doc: dict, people: list[dict]) -> list[Result]:
     names = {p["person"] for p in people}
     out.append(("medias:aucune-personne", not any(r["title"] in names for r in recs if r["profileSlug"] == "company"),
                 "aucun propriétaire personne physique dans le fichier"))
-    checks = [r for r in recs if r["profileSlug"] == "fact-check"]
-    out.append(("verifs:metadonnees-seules", all(set(r["properties"]) == {"reviewer", "url", "reviewdate"} for r in checks),
-                "reviewer, url, reviewdate (jamais de verdict ni de texte)"))
-    out.append(("verifs:dates-urls", all(re.fullmatch(r"\d{4}-\d\d-\d\d", r["properties"]["reviewdate"])
-                                         and r["properties"]["url"].startswith("https://") for r in checks), f"{len(checks)} vérifications"))
     return out
 
 
