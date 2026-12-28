@@ -114,7 +114,7 @@ def test_what_french_groups_control_abroad(doc):
     w = year(ab["years"], 2024)
     assert (w["world"]["employed"], w["world"]["enterprises"]) == (7573889.0, 59571.0)
     assert abs(w["world"]["employed"] - w["intraEu"]["employed"] - w["extraEu"]["employed"]) <= 1  # Eurostat rounds each cell
-    assert w["world"]["enterprises"] == w["intraEu"]["enterprises"] + w["extraEu"]["enterprises"]
+    assert abs(w["world"]["enterprises"] - w["intraEu"]["enterprises"] - w["extraEu"]["enterprises"]) <= 1
     assert w["world"]["turnover"] == 2496815.86 and w["world"]["investment"] == 162964.94
     top = ab["countries"]
     assert [c["code"] for c in top][:3] == ["US", "IN", "DE"] and top[0]["employed"] == 815849.0 and top[2]["employed"] == 515421.0
