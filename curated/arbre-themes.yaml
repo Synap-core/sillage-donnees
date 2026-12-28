@@ -190,7 +190,7 @@ themes:
       - {id: terre, nom: "Terre, pierre et chaux", classes: [Q42302, Q8063, Q22731, Q7946, Q40089, Q189566, Q45621]}
       - {id: beton, nom: "Béton et ciment", classes: [Q22657, Q45190, Q863583]}
       - {id: fibres, nom: "Fibres végétales", classes: [Q20026824, Q1147096, Q1192049, Q1269339]}
-      - {id: bio, nom: "Plastique d'origine végétale ou biodégradable", classes: [Q413458, Q864487, Q57305881, Q4119016, Q422649, Q134219, Q80294]}
+      - {id: bio, nom: "Plastiques végétaux ou biodégradables", classes: [Q413458, Q864487, Q57305881, Q4119016, Q422649, Q134219, Q80294]}
       - {id: composite, nom: "Matériau composite", classes: [Q181790]}
       - {id: petrole, nom: "Plastique issu du pétrole", classes: [Q11474, Q380677, Q145205]}
       - {id: polymere, nom: "Autres polymères", classes: [Q81163, Q60575243]}

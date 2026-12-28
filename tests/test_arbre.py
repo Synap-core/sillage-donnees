@@ -534,7 +534,8 @@ def test_a_thing_in_two_domains_lists_both_and_a_theme_not_asked_stays_as_publis
     assert {p["id"] for p in materials(body)["points"]} == set(mat) == {p["id"] for p in kept["materiaux-et-chimie"]["points"]}
 
 
-def test_an_incomplete_run_keeps_the_published_theme_and_says_so(replay):
+def test_a_run_that_computed_nothing_fails_and_never_looks_fresh(replay):
+    """The published page stays because nothing is written: the same themes under a new date would hide the failure."""
     _, wd, projects, themes = _world()
     kept = {t["slug"]: t for t in json.loads(replay[0])["themes"]}
 
@@ -544,9 +545,10 @@ def test_an_incomplete_run_keeps_the_published_theme_and_says_so(replay):
         return gone
 
     notes: list[str] = []
-    body = json.loads(ar.derive(broke(), wd, projects, {}, TODAY, "2026-12-29T04:41:00Z", themes, only=ONLY, previous=kept, notes=notes))
-    assert materials(body) == kept["materiaux-et-chimie"] and len(notes) == 1 and notes[0].startswith("materiaux-et-chimie : gardé tel que publié")
-    with pytest.raises(Exception):  # with nothing published to fall back on, the failure is the run's
+    with pytest.raises(ar.Budget):
+        ar.derive(broke(), wd, projects, {}, TODAY, "2026-12-29T04:41:00Z", themes, only=ONLY, previous=kept, notes=notes)
+    assert len(notes) == 1 and notes[0].startswith("materiaux-et-chimie : gardé tel que publié")
+    with pytest.raises(ar.Budget):  # nothing published to fall back on either
         ar.derive(broke(), wd, projects, {}, TODAY, "2026-12-29T04:41:00Z", themes, only=ONLY)
 
 
