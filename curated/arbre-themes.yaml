@@ -1,0 +1,70 @@
+# Les huit thèmes de l'arbre d'innovation qui pousse tout seul (`sillage arbre`, src/sillage/arbre.py).
+#
+# Ce fichier est LE SEUL CHOIX HUMAIN de l'arbre. Tout le reste (quels mots deviennent des points, leur nom,
+# leurs mesures, leurs liens, leurs familles) est calculé par des règles écrites dans le code, sur des données ouvertes.
+# À relire à chaque ajout de thème. Un thème sans sous-domaine n'est pas encore rempli : la page le dit.
+#
+# - sous_domaines : sous-domaines OpenAlex (https://api.openalex.org/subfields). Chacun apporte tous ses sujets.
+# - sujets        : sujets OpenAlex ajoutés (https://api.openalex.org/topics), quand un sujet utile vit dans un autre sous-domaine.
+# - sujets_ecartes: sujets OpenAlex retirés d'un sous-domaine choisi, parce qu'ils parlent d'autre chose que du thème.
+# - classes       : classes Wikidata qui disent « ceci est une chose du thème » (matière, procédé). Un mot n'est un point que s'il
+#                   descend d'une de ces classes, à trois niveaux au plus (un seul pour un procédé : plus haut, Wikidata range le traitement de données sous « procédé de fabrication »). Les classes d'exclusion écartent ce qui n'est pas une
+#                   chose à comparer (maladie, médicament, pollution).
+themes:
+  - slug: alimentation-et-agriculture
+    titre: "Alimentation et agriculture"
+  - slug: calcul-et-intelligence-artificielle
+    titre: "Calcul et intelligence artificielle"
+  - slug: eau-climat-et-ressources
+    titre: "Eau, climat et ressources"
+  - slug: habitat-et-construction
+    titre: "Habitat et construction"
+  - slug: materiaux-et-chimie
+    titre: "Matériaux et chimie"
+    question: "De quoi peut-on remplacer le plastique, le béton ou la chaux ? Chanvre, terre, bois, fibres végétales, bioplastiques, ciments bas carbone, composites."
+    sous_domaines:
+      - {id: 2215, nom: "Building and Construction"}
+      - {id: 2507, nom: "Polymers and Plastics"}
+      - {id: 2503, nom: "Ceramics and Composites"}
+      - {id: 1107, nom: "Forestry"}
+    sujets:
+      - {id: T10661, nom: "biodegradable polymer synthesis and properties"}
+      - {id: T10610, nom: "Advanced Cellulose Research Studies"}
+      - {id: T10488, nom: "Nanocomposite Films for Food Packaging"}
+    sujets_ecartes:
+      - {id: T11511, nom: "Dyeing and Modifying Textile Fibers"}
+      - {id: T11595, nom: "Textile materials and evaluations"}
+      - {id: T10660, nom: "Conducting polymers and applications"}
+      - {id: T11686, nom: "Dendrimers and Hyperbranched Polymers"}
+      - {id: T14456, nom: "Blasting Impact and Analysis"}
+      - {id: T13298, nom: "Solar Energy Systems and Technologies"}
+      - {id: T12698, nom: "3D Modeling in Geospatial Applications"}
+      - {id: T11164, nom: "Remote Sensing and LiDAR Applications"}
+    classes:
+      - {id: Q79529, nom: "substance chimique"}
+      - {id: Q81163, nom: "polymère"}
+      - {id: Q11474, nom: "plastique"}
+      - {id: Q181790, nom: "matériau composite"}
+      - {id: Q206615, nom: "matériau de construction"}
+      - {id: Q16110223, nom: "produit de construction"}
+      - {id: Q1317763, nom: "bois d'ingénierie"}
+      - {id: Q1370714, nom: "bois de structure"}
+      - {id: Q9380081, nom: "produit du bois"}
+      - {id: Q287, nom: "bois"}
+      - {id: Q354757, nom: "bois d'œuvre"}
+      - {id: Q1147096, nom: "plante à fibres"}
+      - {id: Q1408288, nom: "procédé de fabrication", niveaux: 1}
+      - {id: Q1408286, nom: "procédé de production", niveaux: 1}
+    classes_exclues:
+      - {id: Q12136, nom: "maladie"}
+      - {id: Q8386, nom: "médicament"}
+      - {id: Q12140, nom: "produit pharmaceutique"}
+      - {id: Q28885102, nom: "substance pharmaceutique"}
+      - {id: Q574376, nom: "impact de l'humain sur l'environnement"}
+      - {id: Q58734, nom: "pollution"}
+  - slug: mobilite-et-espace
+    titre: "Mobilité et espace"
+  - slug: sante-et-vivant
+    titre: "Santé et vivant"
+  - slug: energie
+    titre: "Énergie"
