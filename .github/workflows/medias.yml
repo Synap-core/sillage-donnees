@@ -84,7 +84,8 @@ jobs:
           BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}
           SILLAGE_DATA_URL: ${{ vars.SILLAGE_DATA_URL }}
         run: |
-          uv run --no-dev sillage collect mdiplo-medias-francais   # the owners' names, only to refuse a page that would show one
+          # The owners' names, only to refuse a page that would show one: read, never kept nor published. No list, no page.
+          uv run --no-dev python -c "from sillage.medias import ownership as o; print(o.fetch_mdiplo().rows, 'rows')"
           uv run --no-dev sillage pages --only medias
           flags=(--only medias)
           if [ "$RETRAIT" = "true" ]; then flags+=(--retrait); fi
