@@ -84,6 +84,7 @@ jobs:
           BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}
           SILLAGE_DATA_URL: ${{ vars.SILLAGE_DATA_URL }}
         run: |
+          uv run --no-dev sillage collect mdiplo-medias-francais   # the owners' names, only to refuse a page that would show one
           uv run --no-dev sillage pages --only medias
           flags=(--only medias)
           if [ "$RETRAIT" = "true" ]; then flags+=(--retrait); fi
