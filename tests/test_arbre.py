@@ -77,8 +77,8 @@ def test_eight_themes_in_the_order_of_the_innovation_tree_and_one_is_filled(doc)
 
 def test_the_materials_tree_has_a_readable_size(doc):
     t = materials(doc)
-    assert 40 <= len(t["points"]) <= 90
-    assert 5 <= len(t["familles"]) <= 12
+    assert 50 <= len(t["points"]) <= 90
+    assert 8 <= len(t["familles"]) <= 12 and all(len(f["points"]) <= ar.PER_FAMILY for f in t["familles"])
     assert t["mots"]["points"] == len(t["points"]) and t["mots"]["candidats"] > t["mots"]["choses"] > t["mots"]["points"]
     assert doc["couverture"]["points"] == len(t["points"]) and doc["couverture"]["themesRemplis"] == 1
 
@@ -88,29 +88,58 @@ def test_the_windows_never_hold_the_current_year(doc):
 
 
 def test_the_things_the_founder_wants_to_see_are_there(doc):
-    ids = {p["id"] for p in materials(doc)["points"]}
-    assert {"hempcrete", "rammed-earth", "bioplastics", "polylactic-acid", "cross-laminated-timber", "recycled-aggregate-concrete"} <= ids
+    pts = {p["id"]: p for p in materials(doc)["points"]}
+    assert {"hemp", "wood", "jute", "clay", "adobe", "rammed-earth", "bioplastics", "cross-laminated-timber"} <= set(pts)
+    assert (pts["hemp"]["nom"], pts["rammed-earth"]["nom"], pts["wood"]["nom"]) == ("Chanvre", "Pisé", "Bois")
+    assert pts["jute"]["aussiAppele"] == [] or "jute" in pts["jute"]["aussiAppele"] + [pts["jute"]["nomAnglais"]]
 
 
-def test_a_french_name_is_a_wikidata_label_and_the_others_are_marked(doc):
-    pts = materials(doc)["points"]
-    assert {p["id"]: p["nom"] for p in pts}["hempcrete"] == "brique de chanvre"
-    assert all(p["nom"] == p["nomAnglais"] for p in pts if not p["nomVerifie"])
-    assert 0.3 < sum(p["nomVerifie"] for p in pts) / len(pts) < 0.8  # about half: the other half is the English of the source, to read
+def test_a_name_is_the_title_of_the_french_article_and_every_point_is_explained(doc):
+    for p in materials(doc)["points"]:
+        assert p["nomVerifie"] is True and not re.search(r"\s\(", p["nom"])
+        assert p["wikipedia"]["url"].startswith("https://fr.wikipedia.org/wiki/") and p["wikipedia"]["licence"] == ar.WIKIPEDIA_LICENCE
+        e = p["explication"]
+        assert e["texte"] and e["url"].startswith("https://") and e["licence"] in ("CC0", ar.WIKIPEDIA_LICENCE)
+        assert (e["source"] == "Wikidata") == (e["licence"] == "CC0")
+
+
+def test_an_image_keeps_its_file_author_licence_and_page_and_is_never_downloaded(doc):
+    pics = [p["image"] for p in materials(doc)["points"] if p["image"]]
+    assert len(pics) > 30
+    assert all(i["fichier"] and i["page"].startswith("https://commons.wikimedia.org/wiki/File:") for i in pics)
+    assert sum(bool(i["auteur"] and i["licence"]) for i in pics) > 0.8 * len(pics)
+
+
+def test_families_are_in_plain_french_from_reviewed_wikidata_classes(doc):
+    t = materials(doc)
+    names = {f["nom"] for f in t["familles"]}
+    wanted = {name for _, name, _ in next(x for x in ar.load_themes() if x.filled).families}
+    assert names <= wanted and {"Bois et dérivés", "Fibres végétales", "Béton et ciment"} <= names
+    assert all(not f["nom"].startswith("Autour") for f in t["familles"])
+
+
+def test_a_measure_not_counted_is_null_and_says_so_and_nothing_is_guessed(doc):
+    t = materials(doc)
+    wait = [p for p in t["points"] if p["aMesurer"]]
+    assert wait and t["prochainAppel"]["points"] == len(wait) and t["prochainAppel"]["coutUsd"] == round(t["prochainAppel"]["appels"] * ar.CALL_USD, 4)
+    for p in t["points"]:
+        gaps = {k for k, v in (("travail", p["travail"]), ("avant", p["avant"]), ("france", p["france"]["etudes"]), ("portee", p["portee"]), ("age", p["age"])) if v is None}
+        assert set(p["mesuresManquantes"]) == gaps and p["aMesurer"] == bool(gaps)
+        assert p["travailPlancher"] >= ar.MIN_WORK and (p["travail"] is None or p["travail"] >= p["travailPlancher"])
+    assert all(p["age"] is None for p in t["points"])  # the yearly counts were not in the snapshot: the call is prepared, not made
 
 
 def test_measures_stay_apart_and_stage_is_never_guessed(doc):
     for p in materials(doc)["points"]:
-        assert p["travail"] >= ar.MIN_WORK
         assert (p["stade"]["valeur"] is None) == (p["stade"]["projets"] < ar.MIN_STAGE_PROJECTS)
         assert p["stade"]["projets"] == p["stade"]["idee"] + p["stade"]["essai"] + p["stade"]["terrain"]
         assert p["elan"] is None or p["elan"] > 0
-        assert 0 <= p["portee"] <= 1 and p["france"]["etudes"] <= p["travail"]
+        assert p["portee"] is None or 0 <= p["portee"] <= 1
 
 
 def test_momentum_is_the_ratio_of_shares_not_of_counts(doc):
     t = materials(doc)
-    p = next(x for x in t["points"] if x["id"] == "hempcrete")
+    p = next(x for x in t["points"] if x["id"] == "rammed-earth")
     expected = (p["travail"] / t["etudes"]["travail"]) / (p["avant"] / t["etudes"]["avant"])
     assert p["elan"] == round(expected, 2)
     assert p["travail"] / p["avant"] != p["elan"]  # all science grows: the raw ratio would be higher
@@ -121,12 +150,7 @@ def test_every_rule_says_how_many_words_it_removed(doc):
     assert [r["id"] for r in rules] == [r for r, _ in ar.RULES]
     assert all(r["texte"] and r["ecartes"] >= 0 and len(r["exemples"]) <= 6 for r in rules)
     assert rules[0]["ecartes"] > rules[1]["ecartes"]  # most words are simply not studied enough
-
-
-def test_the_two_ways_of_making_families_are_compared_and_one_is_kept(doc):
-    e = materials(doc)["essaiFamilles"]
-    assert e["gardee"] == ar.FAMILY_METHOD and set(e) == {"gardee", "liens", "sujets"}
-    assert e[e["gardee"]]["partDesLiensDedans"] >= e["sujets" if e["gardee"] == "liens" else "liens"]["partDesLiensDedans"]
+    assert next(r for r in rules if r["id"] == "article-francais")["ecartes"] > 0  # a word without a French article is counted, not hidden
 
 
 @pytest.mark.parametrize("change, check", [
@@ -137,11 +161,20 @@ def test_the_two_ways_of_making_families_are_compared_and_one_is_kept(doc):
     (lambda d: materials(d)["liens"].append({"a": "zzz", "b": "zzzz", "ensemble": 50, "rapport": 9.0}), "liens"),
     (lambda d: materials(d)["liens"][0].__setitem__("ensemble", 3), "liens"),
     (lambda d: materials(d)["points"][0].__setitem__("travail", 5), "mesures"),
+    (lambda d: materials(d)["points"][0].__setitem__("travailPlancher", 5), "mesures"),
     (lambda d: materials(d)["points"][0].__setitem__("elan", None), "mesures"),
     (lambda d: materials(d)["points"][0].__setitem__("portee", 1.5), "mesures"),
+    (lambda d: materials(d)["points"][0].__setitem__("aMesurer", False), "mesures"),
+    (lambda d: materials(d)["points"][0]["mesuresManquantes"].append("travail"), "mesures"),
+    (lambda d: materials(d)["points"][0].__setitem__("age", 1066), "mesures"),
+    (lambda d: materials(d).__setitem__("prochainAppel", None), "mesures"),
     (lambda d: materials(d)["points"][0]["stade"].__setitem__("valeur", "terrain"), "stade"),
     (lambda d: materials(d)["points"][0]["stade"].__setitem__("projets", 99), "stade"),
-    (lambda d: materials(d)["points"][0].__setitem__("nom", "Autre nom"), "noms"),
+    (lambda d: materials(d)["points"][0].__setitem__("nom", "Autre nom (précision)"), "noms"),
+    (lambda d: materials(d)["points"][0]["wikipedia"].__setitem__("licence", "CC0"), "noms"),
+    (lambda d: materials(d)["points"][0].__setitem__("explication", None), "fiches"),
+    (lambda d: materials(d)["points"][0]["explication"].__setitem__("licence", ""), "fiches"),
+    (lambda d: next(p for p in materials(d)["points"] if p["image"])["image"].__setitem__("page", "file.jpg"), "fiches"),
     (lambda d: materials(d)["points"][0].__setitem__("nom", "Un signe de corruption"), "vocabulaire"),
     (lambda d: materials(d)["regles"].pop(), "regles"),
     (lambda d: d["themes"].pop(), "themes"),
@@ -150,6 +183,7 @@ def test_the_two_ways_of_making_families_are_compared_and_one_is_kept(doc):
     (lambda d: d["themes"][0]["points"].append(materials(d)["points"][0]), "remplissage"),
     (lambda d: d["fenetres"]["travail"].__setitem__("a", 2026), "fenetres"),
     (lambda d: d["couverture"].__setitem__("points", 1), "couverture"),
+    (lambda d: d["couverture"].__setitem__("aMesurer", 0), "couverture"),
     (lambda d: d["sources"].pop(), "sources"),
     (lambda d: d["sources"][0].__setitem__("licence", ""), "sources"),
 ])
@@ -238,25 +272,39 @@ def test_same_wikidata_item_or_same_squashed_name_is_one_group():
     assert next(g for g in groups if len(g) == 2 and g[0].id.startswith("ceb"))[0].id == "ceb"  # the most studied leads
 
 
-def test_two_words_that_name_the_same_studies_are_merged_by_overlap():
-    a, b, c = (_word(i, i, n) for i, n in (("a", 100), ("b", 90), ("c", 80)))
-    counts = {"a": 100, "b": 90, "c": 80}
-    co = {"a": {"b": 80, "c": 5}, "b": {"a": 80}, "c": {"a": 5}}
-    groups = ar.merge_groups([[a], [b], [c]], co, counts)  # 80 / (100 + 90 - 80) = 0.73 >= 0.5
+def test_a_direct_subclass_with_most_studies_in_common_is_another_name_and_a_pair_not_counted_stays_two():
+    wd = ar.Wikidata({"Q1": {"en": "hemp", "fr": None, "up": ["Q9"]}, "Q2": {"en": "hemp fiber", "fr": None, "up": ["Q1"]}, "Q3": {"en": "jute", "fr": None, "up": ["Q9"]}})
+    a, b, c = _word("a", "hemp", 300, "Q1"), _word("b", "hemp fiber", 100, "Q2"), _word("c", "jute", 90, "Q3")
+    counts = {"a": 300, "b": 100, "c": 90}
+    co = {"a": {"b": 60, "c": 80}, "b": {"a": 60}, "c": {"a": 80}}
+    groups = ar.merge_sub([[a], [b], [c]], wd, co, counts)  # 60 / 100 > 0.5 and b is a direct subclass of a; c is no relative of a
     assert sorted(sorted(w.id for w in g) for g in groups) == [["a", "b"], ["c"]]
     assert next(g for g in groups if len(g) == 2)[0].id == "a"
-    co["a"]["b"] = co["b"]["a"] = 40  # 40 / 150 = 0.27
-    assert len(ar.merge_groups([[a], [b], [c]], co, counts)) == 3
+    co["a"]["b"] = co["b"]["a"] = 40  # 40 / 100 is not more than a half
+    assert len(ar.merge_sub([[a], [b], [c]], wd, co, counts)) == 3
+    assert len(ar.merge_sub([[a], [b], [c]], wd, {}, {})) == 3  # nothing counted: it cannot be judged, so it stays two
 
 
-def test_communities_find_the_groups_that_the_links_draw():
-    clique = lambda names: {(x, y): 1.0 for i, x in enumerate(names) for y in names[i + 1 :]}  # noqa: E731
-    weight = clique(["a1", "a2", "a3", "a4"]) | clique(["b1", "b2", "b3"]) | {("a1", "b1"): 0.1}
-    comm = ar.communities(["a1", "a2", "a3", "a4", "b1", "b2", "b3", "z"], weight)
-    assert len({comm[x] for x in ("a1", "a2", "a3", "a4")}) == 1 and len({comm[x] for x in ("b1", "b2", "b3")}) == 1
-    assert comm["a1"] != comm["b1"] and comm["z"] not in (comm["a1"], comm["b1"])  # no link: alone
-    assert ar.modularity(comm, weight) > 0.3
-    assert ar.communities(["a", "b"], {}) == {"a": 0, "b": 1}
+def test_a_family_is_the_nearest_reviewed_class_and_none_means_no_point():
+    theme = next(t for t in ar.load_themes() if t.filled)
+    wd = ar.Wikidata({"Q10": {"en": "x", "fr": None, "up": ["Q287"]}, "Q11": {"en": "y", "fr": None, "up": ["Q10"]}, "Q12": {"en": "z", "fr": None, "up": ["Q22657", "Q181790"]},
+                      "Q13": {"en": "w", "fr": None, "up": ["Q5"]}, "Q287": {"en": "wood", "fr": "bois", "up": []}, "Q22657": {"en": "concrete", "fr": None, "up": ["Q181790"]},
+                      "Q181790": {"en": "composite", "fr": None, "up": []}, "Q5": {"en": "human", "fr": None, "up": []}})
+    assert ar.family_of("Q10", theme, wd) == ("bois", "Bois et dérivés") and ar.family_of("Q11", theme, wd)[0] == "bois"
+    assert ar.family_of("Q12", theme, wd)[0] == "beton"  # both at one step: the order of the reviewed list decides
+    assert ar.family_of("Q13", theme, wd) is None
+
+
+def test_a_title_loses_its_disambiguation_and_nothing_else():
+    assert ar.clean_title("Pisé (construction)") == "Pisé" and ar.clean_title("Poly(méthacrylate de méthyle)") == "Poly(méthacrylate de méthyle)"
+    assert ar.clean_title("Béton de ciment") == "Béton de ciment"
+    assert ar.wiki_url("Bois lamellé croisé") == "https://fr.wikipedia.org/wiki/Bois_lamell%C3%A9_crois%C3%A9"
+
+
+def test_the_age_is_the_first_year_at_a_tenth_of_the_present_volume():
+    by_year = {2005: 1, 2010: 4, 2015: 30, 2018: 60, 2023: 100, 2024: 100, 2025: 100, 2026: 40}
+    assert ar.age_of(by_year, 2025, 300) == 2015  # a tenth of 100 a year is 10: 2010 has 4, 2015 has 30
+    assert ar.age_of({2025: 0}, 2025, 0) is None and ar.age_of({}, 2025, None) is None
 
 
 def test_the_themes_file_is_the_only_human_choice_and_names_eight_themes():
@@ -265,20 +313,21 @@ def test_the_themes_file_is_the_only_human_choice_and_names_eight_themes():
     assert [t.slug for t in themes if t.filled] == ["materiaux-et-chimie"]
     t = next(t for t in themes if t.filled)
     assert {i for i, _ in t.subfields} == {2215, 2507, 2503, 1107} and dict(t.classes)["Q1408288"] == 1 and dict(t.classes)["Q79529"] == ar.MAX_DEPTH
+    assert len(t.families) >= 9 and {fid for fid, _, _ in t.families} >= {"bois", "terre", "beton", "fibres", "bio", "petrole", "composite", "procede", "dechet"}
     assert not {c for c, _ in t.classes} & set(t.banned)
 
 
 def test_the_published_rules_are_the_rules_of_the_code():
     text = " ".join(t for _, t in ar.RULES)
-    for number in (ar.MIN_WORK, ar.KEEP_STUDIED, ar.KEEP_SPECIFIC, ar.MIN_HEAD_THINGS):
+    for number in (ar.MIN_WORK, ar.PER_FAMILY, ar.MAX_POINTS, int(ar.SUB_OVERLAP * 100)):
         assert str(number) in text
-    assert f"{ar.MAX_SPREAD:g}" in text and f"{ar.MIN_CONCENTRATION * 100:g} %" in text
+    assert f"{ar.MAX_SPREAD:g}" in text
 
 
 def test_every_source_is_declared_with_a_licence_a_cadence_and_an_address():
     sources = load_sources()
     used = {i for i in sources if i.startswith("arbre-")}
-    assert used == {"arbre-openalex", "arbre-wikidata", "arbre-cordis"}
+    assert used == {"arbre-openalex", "arbre-wikidata", "arbre-wikipedia", "arbre-commons", "arbre-cordis"}
     for i in used:
         s = sources[i]
         assert s.licence and s.cadence and s.url.startswith("https://") and s.limits and s.fetch["kind"] == "arbre"
@@ -292,7 +341,7 @@ def test_the_workflow_runs_weekly_and_publishes_only_its_own_group():
 
 # ─── A replay on a small synthetic world (no network) ──────────────────────────
 
-N_WORDS = 30  # three groups of ten words; words of one group are studied together
+N_WORDS = 30  # three groups of ten words; words of one group are studied together and share a family
 
 
 def _count(i: int, years: str, extra: str) -> int:
@@ -307,10 +356,11 @@ def _joint(i: int, j: int) -> int:
 
 
 class FakeOpenAlex(ar.OpenAlex):
-    """Answers the calls of the pipeline from a tiny model, the way the API does (counts, groups by keyword, topics, keywords)."""
+    """Answers the calls of the pipeline from a tiny model, the way the API does (counts, groups by keyword or year, topics, keywords)."""
 
     def __init__(self):
         super().__init__({}, None)
+        self.client = object()  # a run that may ask; `ask` below never uses it
 
     def ask(self, path, **p):
         flt = p.get("filter", "")
@@ -321,9 +371,12 @@ class FakeOpenAlex(ar.OpenAlex):
             ids = re.search(r"id:([\w|]+)", flt)[1].split("|")
             return {"count": len(ids), "results": [{"id": f"https://openalex.org/{k}", "works_count": 3000,
                                                     "ids": {"wikidata": f"https://www.wikidata.org/wiki/Q{1000 + int(k[1:])}"}} for k in ids]}
+        word = re.search(r"keywords\.id:([\w|]+)", flt)
+        if p.get("group_by") == "publication_year":  # a word that appeared in 2012 and grew
+            i = int(word[1][1:])
+            return {"count": 1, "groups": [[str(y), str(y), (y - 2010) * (10 - i // 10) if y <= 2025 else 3] for y in range(2011, 2027)]}
         years = re.search(r"publication_year:([\d-]+)", flt)[1]
         extra = ",".join(x for x in flt.split(",") if x.startswith(("authorships", "citation")))
-        word = re.search(r"keywords\.id:([\w|]+)", flt)
         topic = re.search(r"primary_topic\.id:(T\d)(?:,|$)", flt)
         if "group_by" not in p:
             if word:
@@ -341,8 +394,16 @@ class FakeOpenAlex(ar.OpenAlex):
 
 def _world():
     oa = FakeOpenAlex()
-    wd = ar.Wikidata({"Q79529": {"en": "chemical substance", "fr": "substance chimique", "up": []},
-                      **{f"Q{1000 + i}": {"en": f"thing {i:02d}", "fr": f"chose {i:02d}" if i % 2 else None, "up": ["Q79529"]} for i in range(N_WORDS)}})
+    family_class = ["Q287", "Q22657", "Q413458"]  # wood, concrete, bioplastic: one family for each group of ten words
+    items = {"Q79529": {"en": "chemical substance", "fr": None, "up": []}, **{c: {"en": c, "fr": None, "up": []} for c in family_class}}
+    for i in range(N_WORDS):
+        items[f"Q{1000 + i}"] = {"en": f"thing {i:02d}", "fr": None, "up": ["Q79529", family_class[i // 10]]}
+        items[f"card:Q{1000 + i}"] = {"titre": f"Chose {i:02d}" + (" (matière)" if i == 7 else ""), "description": "une chose du thème" if i % 2 else None,
+                                       "image": "Une image.jpg" if i == 3 else None}
+        if i % 2 == 0:
+            items[f"wp:Chose {i:02d}"] = f"La chose {i:02d} est un exemple."
+    items["cm:Une image.jpg"] = {"auteur": "Une personne", "licence": "CC BY-SA 4.0", "page": "https://commons.wikimedia.org/wiki/File:Une_image.jpg"}
+    wd = ar.Wikidata(items)
     projects = [_project("HORIZON-RIA", f"Study of thing 03 number {n}") for n in range(6)] + [_project("HORIZON-CSA", "Network on thing 03")]
     theme = next(t for t in ar.load_themes() if t.filled)
     theme = dataclasses.replace(theme, subfields=(), topics=(("T1", "a"), ("T2", "b"), ("T3", "c")), dropped=())
@@ -352,8 +413,10 @@ def _world():
 @pytest.fixture(scope="module")
 def replay():
     oa, wd, projects, themes = _world()
-    body = ar.derive(oa, wd, projects, {"arbre-openalex": "2026-12-28", "arbre-wikidata": "2026-12-28", "arbre-cordis": "2026-12-04"},
-                     TODAY, "2026-12-28T04:41:00Z", themes)
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(ar, "PER_FAMILY", 10)  # the real cap is 8: ten words a family keep the 30 words of the world
+        body = ar.derive(oa, wd, projects, {"arbre-openalex": "2026-12-28", "arbre-wikidata": "2026-12-28", "arbre-cordis": "2026-12-04"},
+                         TODAY, "2026-12-28T04:41:00Z", themes)
     return body, json.loads(body)
 
 
@@ -361,23 +424,33 @@ def test_the_replay_passes_every_check(replay):
     assert {n for n, ok, _ in ar.verify(replay[0], TODAY) if not ok} == set()
 
 
-def test_the_replay_keeps_all_the_things_and_forms_three_families_from_the_links(replay):
+def test_the_replay_keeps_all_the_things_and_forms_three_families_from_wikidata_classes(replay):
     t = materials(replay[1])
     assert len(t["points"]) == N_WORDS and t["mots"] == {"candidats": 30, "choses": 30, "points": 30}
-    assert sorted(len(f["points"]) for f in t["familles"]) == [10, 10, 10]
+    assert {f["id"]: len(f["points"]) for f in t["familles"]} == {"bois": 10, "beton": 10, "bio": 10}
     for f in t["familles"]:
-        assert len({int(i[1:]) // 10 for i in f["points"]}) == 1  # each family is one group of words studied together
+        assert len({int(i[1:]) // 10 for i in f["points"]}) == 1
     assert all(int(lk["a"][1:]) // 10 == int(lk["b"][1:]) // 10 for lk in t["liens"])  # nothing links two groups
+    assert t["prochainAppel"] is None and not any(p["aMesurer"] for p in t["points"])  # everything was asked, the ages included
 
 
 def test_the_replay_measures_are_the_sources_and_the_ratio_of_shares(replay):
     p = {x["id"]: x for x in materials(replay[1])["points"]}["w03"]
-    assert (p["travail"], p["avant"]) == (288, 230)
+    assert (p["travailPlancher"], p["travail"], p["avant"]) == (288, 288, 230)
     expected = (288 / 20000) / (230 / 18000)
     assert p["elan"] == round(expected, 2) and p["portee"] == round(29 / 288, 3) and p["france"] == {"etudes": 14, "part": 0.049}
-    assert p["nom"] == "chose 03" and p["nomVerifie"] is True
-    q = {x["id"]: x for x in materials(replay[1])["points"]}["w04"]
-    assert q["nom"] == "thing 04" and q["nomVerifie"] is False  # no French label: the English, marked
+    assert p["nom"] == "Chose 03" and p["nomVerifie"] is True and p["nomAnglais"] == "thing 03"
+    assert p["age"] == 2012  # the present volume is 140 a year: a tenth is 14, 2011 has 10 and 2012 has 20
+
+
+def test_the_replay_explains_names_and_pictures_from_the_cards(replay):
+    pts = {x["id"]: x for x in materials(replay[1])["points"]}
+    assert pts["w03"]["explication"] == {"texte": "une chose du thème", "source": "Wikidata", "url": "https://www.wikidata.org/wiki/Q1003", "licence": "CC0"}
+    assert pts["w04"]["explication"]["source"] == "Wikipédia" and pts["w04"]["explication"]["licence"] == ar.WIKIPEDIA_LICENCE
+    assert pts["w04"]["explication"]["texte"] == "La chose 04 est un exemple." and pts["w04"]["explication"]["url"].endswith("/Chose_04")
+    assert pts["w03"]["image"] == {"fichier": "Une image.jpg", "auteur": "Une personne", "licence": "CC BY-SA 4.0", "page": "https://commons.wikimedia.org/wiki/File:Une_image.jpg"}
+    assert pts["w07"]["nom"] == "Chose 07" and pts["w07"]["wikipedia"]["titre"] == "Chose 07 (matière)"  # the parenthesis goes from the name, not from the address
+    assert pts["w05"]["image"] is None
 
 
 def test_the_replay_stage_counts_the_projects_and_leaves_coordination_apart(replay):
@@ -387,16 +460,36 @@ def test_the_replay_stage_counts_the_projects_and_leaves_coordination_apart(repl
     assert {x["id"]: x for x in materials(replay[1])["points"]}["w04"]["stade"]["valeur"] is None
 
 
-def test_a_word_that_is_not_a_thing_is_removed_and_counted(replay):
+def test_a_word_with_no_french_article_or_no_family_or_no_class_is_removed_and_counted():
     oa, wd, projects, themes = _world()
-    wd.calls["Q1005"]["up"] = []  # Wikidata says nothing of it: no class
+    wd.calls["Q1005"]["up"] = []  # no class: not a thing
     wd.calls["Q1006"]["up"] = ["Q8386"]  # a medicine
     wd.calls["Q8386"] = {"en": "medication", "fr": "médicament", "up": ["Q79529"]}
-    body = json.loads(ar.derive(oa, wd, projects, {}, TODAY, "2026-12-28T04:41:00Z", themes))
+    wd.calls["card:Q1007"]["titre"] = None  # a thing nobody wrote an article about in French
+    wd.calls["Q1008"]["up"] = ["Q79529"]  # a thing in no family
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(ar, "PER_FAMILY", 10)
+        body = json.loads(ar.derive(oa, wd, projects, {}, TODAY, "2026-12-28T04:41:00Z", themes))
     t = materials(body)
     ids = {p["id"] for p in t["points"]}
-    assert "w05" not in ids and "w06" not in ids and t["mots"]["choses"] == N_WORDS - 2
-    assert next(r for r in t["regles"] if r["id"] == "est-une-chose")["ecartes"] == 2
+    assert not ids & {"w05", "w06", "w07", "w08"} and len(ids) == N_WORDS - 4
+    by_rule = {r["id"]: r["ecartes"] for r in t["regles"]}
+    assert (by_rule["est-une-chose"], by_rule["article-francais"], by_rule["famille"]) == (2, 1, 1)
+
+
+def test_each_family_keeps_only_its_most_studied_points():
+    oa, wd, projects, themes = _world()
+    body = json.loads(ar.derive(oa, wd, projects, {}, TODAY, "2026-12-28T04:41:00Z", themes))  # the real cap of 8 a family: 24 points
+    t = materials(body)
+    assert {f["id"]: len(f["points"]) for f in t["familles"]} == {"bois": 8, "beton": 8, "bio": 8}
+    assert next(r for r in t["regles"] if r["id"] == "plafond")["ecartes"] == 6 and "w00" in {p["id"] for p in t["points"]} and "w09" not in {p["id"] for p in t["points"]}
+    assert "points" in {n.split(":", 1)[1] for n, ok, _ in ar.verify(json.dumps(body).encode(), TODAY) if not ok}  # 24 is under the 30 the page needs
+
+
+def test_an_offline_run_leaves_what_it_cannot_count_empty_and_says_so():
+    _, wd, projects, themes = _world()
+    with pytest.raises(KeyError, match="absente"):  # an empty snapshot and no right to ask: the topics are missing, refused, never guessed
+        ar.derive(ar.OpenAlex({}, None), wd, projects, {}, TODAY, "2026-12-28T04:41:00Z", themes)
 
 
 def test_a_budget_that_is_reached_stops_the_run():
