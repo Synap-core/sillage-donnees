@@ -22,7 +22,7 @@ from datetime import datetime, timedelta, timezone
 
 import httpx
 
-from . import aides_presse, carte, check, communes, economie, innovation, pages, pays, possede, propriete, votes
+from . import aides_presse, arbre, carte, check, communes, economie, innovation, pages, pays, possede, propriete, votes
 from .medias import historique as medias_historique
 from .config import AGGREGATES, USER_AGENT
 from .snapshot import now_iso
@@ -43,10 +43,10 @@ MAX_COMPANY_LOSS = 0.05
 MAX_ROW_LOSS = 0.05  # per source of meta.json
 CURRENT_MAX_AGE = 60  # the shortest Vercel accepts: how long a reader may still get the previous current.json
 OBJECT_MAX_AGE = 31_536_000  # an object never changes
-GROUPS = ("economie", "aggregates", "radar", "medias", "medias-historique", "votes", "pays", "aides-presse", "communes", "innovation-mesures", "carte", "propriete", "possede")
+GROUPS = ("economie", "aggregates", "radar", "medias", "medias-historique", "votes", "pays", "aides-presse", "communes", "innovation-mesures", "arbre", "carte", "propriete", "possede")
 SHARDED = {"votes": votes, "communes": communes, "carte": carte}  # a page and its shards, read and checked together
 # Pages with a module of their own (FILE, verify), each in its own group: a source that fails stops its page only.
-OWN_PAGES = {"pays": pays, "aides-presse": aides_presse, "medias-historique": medias_historique, "innovation-mesures": innovation, "propriete": propriete, "possede": possede}
+OWN_PAGES = {"pays": pays, "aides-presse": aides_presse, "medias-historique": medias_historique, "innovation-mesures": innovation, "arbre": arbre, "propriete": propriete, "possede": possede}
 PAGE_GROUPS = ("radar", "medias", *OWN_PAGES)
 # Counts of a page that must not drop by more than this share between two publications (--allow-shrink).
 PAGE_COUNTS = {"radar": [("decisions.total", MAX_ROW_LOSS), ("holdings.premises", MAX_ROW_LOSS)],
@@ -67,6 +67,8 @@ PAGE_COUNTS = {"radar": [("decisions.total", MAX_ROW_LOSS), ("holdings.premises"
                "medias-historique": [("coverage.days", 0.0), ("coverage.articles", 0.0)],
                # a measure that disappears is a loss; a few points go with a revision of the sources
                "innovation-mesures": [("coverage.measures", 0.0), ("coverage.points", MAX_ROW_LOSS)],
+               # the tree grows and prunes by itself: a theme that disappears is a loss, a fifth of the points may change with the rules' inputs
+               "arbre": [("couverture.themesRemplis", 0.0), ("couverture.points", 0.2)],
                # GLEIF: a fall of more than 5 % of the French links, or of the companies followed that are linked, is a half-read copy
                "propriete": [("coverage.tracked", MAX_ROW_LOSS), ("coverage.linked", MAX_ROW_LOSS), ("coverage.perimeter.frLinks", MAX_ROW_LOSS),
                              ("coverage.perimeter.frEntities", MAX_ROW_LOSS)],

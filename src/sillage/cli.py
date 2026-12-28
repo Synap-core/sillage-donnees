@@ -1,4 +1,4 @@
-"""`uv run sillage collect <source|all>` | `build` | `aggregates` | `economie` | `pays` | `mesures` | `radar` | `biens` | `financeurs` | `medias-flux` | `medias-reperes` | `avis` | `check` | `pages` | `votes` | `aides-presse` | `communes` | `carte` | `innovation` | `propriete` | `possede` | `contrats` | `publish` | `publish-contrats` | `maison` | `publish-maison` | `pistes`."""
+"""`uv run sillage collect <source|all>` | `build` | `aggregates` | `economie` | `pays` | `mesures` | `radar` | `biens` | `financeurs` | `medias-flux` | `medias-reperes` | `avis` | `check` | `pages` | `votes` | `aides-presse` | `communes` | `carte` | `innovation` | `arbre` | `propriete` | `possede` | `contrats` | `publish` | `publish-contrats` | `maison` | `publish-maison` | `pistes`."""
 
 from __future__ import annotations
 
@@ -42,7 +42,7 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("votes", help="votes des groupes de l'Assemblée, scrutin par scrutin → out/pages/votes.json + votes/ballots-NNN.json")
     sub.add_parser("aides-presse", help="aides publiques à la presse par titre et par groupe → out/pages/aides-presse.json")
     pu = sub.add_parser("publish", help="publie les fichiers vérifiés du site dans le magasin Vercel Blob")
-    pu.add_argument("--only", choices=["economie", "aggregates", "radar", "medias", "medias-historique", "votes", "pays", "aides-presse", "communes", "innovation-mesures", "carte", "propriete", "possede"], help="ne remplace que ces fichiers, garde les autres")
+    pu.add_argument("--only", choices=["economie", "aggregates", "radar", "medias", "medias-historique", "votes", "pays", "aides-presse", "communes", "innovation-mesures", "arbre", "carte", "propriete", "possede"], help="ne remplace que ces fichiers, garde les autres")
     pu.add_argument("--dry-run", action="store_true", help="vérifie et compare, n'écrit rien")
     pu.add_argument("--allow-shrink", action="store_true",
                     help="accepte des fichiers en moins, ou plus de 5 %% d'entreprises ou de lignes d'une source en moins")
@@ -55,6 +55,9 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("carte", help="la carte de l'argent public (contrats, comptes des communes, dépenses du pays) → out/pages/carte.json et carte/<département>.json")
     inn = sub.add_parser("innovation", help="mesures d'avancée de l'Innovation, année par année → out/pages/innovation-mesures.json")
     inn.add_argument("--offline", action="store_true", help="ne télécharge rien : dérive du dernier instantané")
+    ar = sub.add_parser("arbre", help="l'arbre d'innovation qui pousse tout seul (OpenAlex, Wikidata, CORDIS) → out/pages/arbre.json")
+    ar.add_argument("--offline", action="store_true", help="ne télécharge rien : dérive du dernier instantané")
+    ar.add_argument("--reuse", action="store_true", help="reprend les réponses du dernier instantané et ne demande que les manquantes")
     pr = sub.add_parser("propriete", help="liens de propriété GLEIF des entreprises suivies → out/pages/propriete.json + out/maison/propriete.parquet")
     pr.add_argument("--offline", action="store_true", help="ne télécharge rien : dérive du dernier instantané")
     po = sub.add_parser("possede", help="qui possède la France ? vue d'ensemble (titres, dividendes, contrôle étranger) → out/pages/possede.json")
@@ -107,6 +110,16 @@ def main(argv: list[str] | None = None) -> int:
         from .carte import FILE, run
 
         results = run()
+        for name, ok, detail in results:
+            print(f"{'OK  ' if ok else 'FAIL'} {name:34} {detail}")
+        failed = sum(not ok for _, ok, _ in results)
+        print(f"{failed} check(s) failed: nothing written" if failed else f"written: {FILE}")
+        return 1 if failed else 0
+
+    if args.cmd == "arbre":
+        from .arbre import FILE, run
+
+        results = run(offline=args.offline, reuse=args.reuse)
         for name, ok, detail in results:
             print(f"{'OK  ' if ok else 'FAIL'} {name:34} {detail}")
         failed = sum(not ok for _, ok, _ in results)
@@ -213,7 +226,7 @@ def main(argv: list[str] | None = None) -> int:
                   "pays": lambda: [i for i in load_sources() if i.startswith("eurostat-pays-")]}
         ids = groups[args.source]() if args.source in groups else [args.source]
         ids = [i for i in ids if load_sources()[i].fetch["kind"] != "medias-reperes"]  # `sillage medias-reperes`
-        ids = [i for i in ids if load_sources()[i].fetch["kind"] not in ("innovation", "propriete", "possede")]  # `sillage innovation|propriete|possede`
+        ids = [i for i in ids if load_sources()[i].fetch["kind"] not in ("innovation", "arbre", "propriete", "possede")]  # `sillage innovation|arbre|propriete|possede`
         ids = [i for i in ids if load_sources()[i].fetch["kind"] != "avis-boamp"]  # `sillage avis`
         log = RunLog(f"collect {args.source}")
         failed = []
