@@ -501,8 +501,11 @@ def short_text(text: str | None, limit: int = EXPLAIN_MAX) -> str | None:
     """An explanation in plain text: no parenthesis (pronunciations, dates), one line, at most `limit` characters, cut at a word."""
     if not text:
         return None
-    for _ in range(4):  # nested parentheses, with a formula's subscript glued after them: `(C3H6)n`
-        text = re.sub(r"\s*\([^()]*\)[a-z]{0,2}(?![\wéèêàâîôûç-])", "", text)
+    formula = re.compile(r"[A-Z][a-z]?\d|^[-–—]|\d{2,}")
+    for _ in range(4):  # a parenthesis glued to a word is part of its name (`poly(alcool vinylique)`): kept without brackets, unless it is a formula
+        text = re.sub(r"(?<=\w)\(([^()]*)\)", lambda m: "" if formula.search(m.group(1)) else " " + m.group(1), text)
+    for _ in range(4):  # a parenthesis after a space is an aside; a formula's subscript glued after it (`(C3H6)n`) goes with it
+        text = re.sub(r"\s*\([^()]*\)[a-z]{0,2}(?![\wéèêàâîôûç])", "", text)
     text = re.sub(r"\s*\[[^\]]*\]", "", text)
     text = re.sub(r"\s*[—–]\s*\w{0,2}\s*[—–]", "", text)  # `poly —n —`: a formula with its brackets lost
     text = re.sub(r"\s+", " ", text).strip().replace(" ,", ",").replace(" .", ".")

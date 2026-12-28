@@ -323,6 +323,8 @@ def test_a_formula_that_lost_its_brackets_leaves_no_trace_in_an_explanation():
     assert ar.short_text("Le polypropylène est un polymère de formule chimique (C3H6)n, très utilisé.") == "Le polypropylène est un polymère de formule chimique, très utilisé."
     assert ar.short_text("L'alcool polyvinylique ou poly —n — est un polymère.") == "L'alcool polyvinylique ou poly est un polymère."
     assert ar.short_text("Un polymère issu de l'acétate de polyvinyle –n–.") == "Un polymère issu de l'acétate de polyvinyle."
+    assert ar.short_text("Le poly(alcool vinylique) (PVAL) — (CH2CHOH)n — est un polymère issu de l'acétate de polyvinyle –(CH2CHOAc)n–.") == "Le poly alcool vinylique est un polymère issu de l'acétate de polyvinyle."
+    assert ar.short_text("Le polypropylène, de formule (-CH2-CH(CH3)-)n, est un polymère.") == "Le polypropylène, de formule, est un polymère."
     assert ar.short_text("Le bois (matériau) naturel — très ancien — est durable.") == "Le bois naturel — très ancien — est durable."  # a real aside is kept
 
 
