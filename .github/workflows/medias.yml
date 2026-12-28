@@ -84,8 +84,9 @@ jobs:
           BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}
           SILLAGE_DATA_URL: ${{ vars.SILLAGE_DATA_URL }}
         run: |
-          # The owners' names, only to refuse a page that would show one: read, never kept nor published. No list, no page.
-          uv run --no-dev python -c "from sillage.medias import ownership as o; print(o.fetch_mdiplo().rows, 'rows')"
+          # The owners' list (only to refuse a page that would name one) and the published fact-checks: read on this machine, never
+          # uploaded nor printed. The file that names people is not made here. A list that cannot be read stops the page.
+          uv run --no-dev python -c "import sys; from sillage.medias import reperes; r = reperes.collect(); [print('OK  ' if ok else 'FAIL', i) for i, ok, _ in r]; sys.exit(0 if all(ok for _, ok, _ in r) else 1)"
           uv run --no-dev sillage pages --only medias
           flags=(--only medias)
           if [ "$RETRAIT" = "true" ]; then flags+=(--retrait); fi
