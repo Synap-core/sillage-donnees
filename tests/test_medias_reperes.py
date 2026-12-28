@@ -1,4 +1,4 @@
-"""Sillage Médias, repères: ownership, CPPAP identity and published fact-checks, from small committed fixtures."""
+"""Sillage Médias, repères: ownership and CPPAP identity, from small committed fixtures. The fact-check feeds are gone."""
 
 from __future__ import annotations
 
@@ -11,24 +11,19 @@ import pytest
 from sillage import snapshot
 from sillage.manifest import load_sources
 from sillage.medias import ownership as own
-from sillage.medias import reperes, verifs
+from sillage.medias import reperes
 
 FIX = Path(__file__).parent / "fixtures" / "medias"
-FEEDS = {"factcheck-lemonde-verification": "lemonde.xml", "factcheck-liberation-checknews": "checknews.xml",
-         "factcheck-franceinfo-vrai-ou-fake": "franceinfo.xml"}
 
 
 def make_get(broken: set[str] = frozenset(), drop_column: str | None = None):
     """A fake transport serving the fixtures; URLs of `broken` source ids raise like a dead feed."""
     src = load_sources()
-    urls = {src[sid].fetch["url"]: name for sid, name in FEEDS.items() if sid not in broken}
     dead = {src[sid].fetch["url"] for sid in broken if "url" in src[sid].fetch}
 
     def get(url: str) -> bytes:
         if url in dead:
             raise ConnectionError("HTTP 403")
-        if url in urls:
-            return (FIX / "feeds" / urls[url]).read_bytes()
         if url == src[own.CPPAP].fetch["url"]:
             return (FIX / "cppap.csv").read_bytes()
         name = url.rsplit("/", 1)[-1]
@@ -82,9 +77,8 @@ def test_ids_are_stable_and_unique(sandbox):
     assert ids == sorted(ids)
     assert "sillage-media:le-quotidien-test" in ids and "sillage-owner:groupe-alpha" in ids
     assert "insee-siren:123456789" in ids  # SIREN = first 9 of the SIRET published by the Ministry
-    checks = [r for r in doc["records"] if r["profileSlug"] == "fact-check"]
-    assert all(r["externalId"].startswith("sillage-factcheck:") for r in checks)
-    assert doc["methodVersion"] == 1 and set(doc["sources"]) == {own.MDIPLO, own.CPPAP, *FEEDS}
+    assert not any(r["profileSlug"] == "fact-check" for r in doc["records"]), "no fact-check is read any more"
+    assert doc["methodVersion"] == 1 and set(doc["sources"]) == {own.MDIPLO, own.CPPAP}
     assert all(set(v) == {"sha256", "lastUpdated", "fetchedAt"} for v in doc["sources"].values())
 
 
@@ -110,24 +104,6 @@ def test_natural_persons_are_listed_apart_never_written(sandbox):
         ("Alice Exemple", "Site Pur"), ("Famille Modèle", "Holding Beta")]
 
 
-def test_factchecks_are_metadata_only(sandbox):
-    _, dest, _ = run(sandbox)
-    text = dest.read_text()
-    assert "TEXTE INTEGRAL" not in text
-    checks = [r for r in load(dest)["records"] if r["profileSlug"] == "fact-check"]
-    assert len(checks) == 4  # 5 items, one URL in two feeds
-    assert all(set(r["properties"]) == {"reviewer", "url", "reviewdate"} for r in checks)  # never a verdict
-    first = next(r for r in checks if r["title"] == "Budget : le chiffre est-il vrai ?")
-    assert first["properties"] == {"reviewer": "Les Décodeurs (Le Monde)", "reviewdate": "2026-12-01",
-                                   "url": "https://www.lemonde.fr/a/article/2026/12/01/budget_1.html"}
-    raw = next((snapshot.RAW / "factcheck-lemonde-verification").glob("*/items.json")).read_text()
-    assert "TEXTE INTEGRAL" not in raw  # not even in the raw snapshot
-
-
-def test_canonical_url():
-    assert verifs.canonical_url("HTTP://WWW.Lemonde.fr/a/b/?utm_source=x&id=2#top") == "https://www.lemonde.fr/a/b?id=2"
-
-
 def test_second_run_is_identical(sandbox):
     _, dest, _ = run(sandbox)
     first = load(dest)
@@ -151,29 +127,20 @@ def test_cppap_column_change_is_caught():
         own.cppap_rows(b'"editeur";"numero_cppap"\n"X";"1"\n', ["siret"])
 
 
-def test_one_dead_feed_does_not_stop_the_rest(sandbox):
-    dead = "factcheck-liberation-checknews"
+def test_the_three_fact_check_feeds_are_not_fetched_any_more():
+    """Their sites reserve automatic reading: no source, no fetch, nothing of them in the output."""
+    ids = set(load_sources())
+    assert not {i for i in ids if i.startswith("factcheck-")}
+    assert reperes.source_ids() == {"ownership": [own.MDIPLO, own.CPPAP]}
+
+
+def test_one_dead_source_does_not_stop_the_rest_and_keeps_its_last_snapshot(sandbox):
+    run(sandbox)
+    dead = own.CPPAP
     results, dest, _ = run(sandbox, get=make_get(broken={dead}))
     assert (f"collect:{dead}", False) == next((n, ok) for n, ok, _ in results if n == f"collect:{dead}")
     assert not failed(results), results
-    doc = load(dest)
-    assert dead not in doc["sources"] and {own.MDIPLO, own.CPPAP, "factcheck-lemonde-verification"} <= set(doc["sources"])
-    assert any(r["profileSlug"] == "fact-check" for r in doc["records"])
-    assert any(r["profileSlug"] == "media-outlet" for r in doc["records"])
-
-
-def test_a_dead_feed_keeps_its_last_snapshot(sandbox):
-    run(sandbox)
-    dead = "factcheck-liberation-checknews"
-    _, dest, _ = run(sandbox, get=make_get(broken={dead}))
     assert dead in load(dest)["sources"]
-
-
-def test_not_a_feed_is_dead():
-    with pytest.raises(ValueError):
-        verifs.parse_feed(b"<html><body>Access Denied</body></html>")
-    with pytest.raises(ValueError):
-        verifs.parse_feed(b'<rss version="2.0"><channel></channel></rss>')
 
 
 def test_a_busy_server_is_asked_again_and_a_refusal_is_not(monkeypatch):

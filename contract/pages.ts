@@ -6,7 +6,7 @@
  * fails when they drift).
  *
  * Conventions
- * - No natural person is named by Sillage. Press and fact-check titles are quotations of public headlines: they can.
+ * - No natural person is named by Sillage. Press titles are quotations of public headlines: they can.
  * - A missing value is null, never 0. A 0 is a real count of zero.
  * - `generatedAt` is the date of the newest input, so the same inputs give the same bytes.
  * - No score, no ranking of outlets or officials, no article text.
@@ -309,20 +309,6 @@ export interface OutletsInfo {
   limits: string[];
 }
 
-export interface FactCheck {
-  title: string;
-  publisher: string;
-  date: string;
-  url: string;
-}
-
-export interface FactChecks {
-  sources: PageSource[];
-  total: number;
-  limits: string[];
-  items: FactCheck[];
-}
-
 export interface MediasPage {
   version: number;
   generatedAt: string;
@@ -336,7 +322,7 @@ export interface MediasPage {
   spread: Spread;
   /** null: no snapshot of the ownership source. */
   ownership: Ownership | null;
-  factChecks: FactChecks;
+  /** The fact-check lists are no longer read (the newsrooms reserve automatic reading): a file may still carry a `factChecks` field, it is ignored. */
   /** Added without a version bump (the site refuses any other version than its own): optional, the files of before have none. Alphabetical, one per panel outlet. */
   outlets?: MediaOutlet[] | null;
   outletsInfo?: OutletsInfo | null;

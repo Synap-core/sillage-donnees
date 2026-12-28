@@ -34,7 +34,7 @@ uv run pytest                  # tests unitaires (fixtures) + rapprochements sur
 `uv run sillage pages [--only radar|medias]` écrit `out/pages/radar.json` et `medias.json`, au format
 `contract/pages.ts` (version propre, miroir `models_pages.py`), à partir des derniers instantanés et de `data/medias` :
 rien n'est téléchargé. Radar : `bordeaux-*-deliberations`, `rne-*`, `biens-personnes-morales`. Médias : `data/medias`
-(`sillage medias-flux`), `mdiplo-medias-francais` et les `factcheck-*` (`sillage medias-reperes`). Une page dont un
+(`sillage medias-flux`), `mdiplo-medias-francais` (`sillage medias-reperes`). Les rubriques de vérification du Monde, de Libération et de franceinfo ne sont plus lues (leurs sites réservent la lecture automatique) : `medias.json` n'a plus de champ `factChecks`. Une page dont un
 contrôle échoue n'est pas écrite. Aucune personne physique n'est nommée par Sillage (`personnes.py` : civilités, élus
 connus, prénom suivi d'un nom ; un nom seul ou un prénom rare passent) ; les titres de presse cités, eux, en nomment.
 
@@ -105,10 +105,10 @@ les comptes (le contrôle), pas qui détient quelle part ; une raison d'absence 
 Un fichier qui n'a pas le nombre de lignes annoncé, ou dont les colonnes ont changé, arrête l'exécution ; la publication refuse de perdre plus
 de 5 % des liens. Chaque mercredi (`propriete.yml`), groupe `propriete`. Seconde source, à part : l'annuaire des entreprises dit quelle société DIRIGE une autre (président, gérant, associé : relation `dirigee-par`) ou y siège (`administree-par`) ; ce n'est pas la propriété du capital et ce n'est jamais mêlé aux liens de GLEIF ; aucun dirigeant personne physique n'est lu ni gardé. `propriete.json` dit aussi, entreprise par entreprise, si les deux sources nomment la même mère. Sur le Mac, ne lancez pas ce travail : il tourne sur GitHub.
 
-`uv run sillage possede` (environ une minute) interroge Eurostat (`nasa_10_f_bs`, `nasa_10_nf_tr`, `fats_ctrl`), lit
+`uv run sillage possede` (environ une minute) interroge Eurostat (`nasa_10_f_bs`, `nasa_10_nf_tr`, `fats_ctrl`, `fats_out_part`), lit
 `curated/possede-references.yaml` (chiffres de la Banque de France et de l'Insee saisis à la main, avec page et date) et écrit
 `out/pages/possede.json` (`contract/possede.ts`) : titres émis et part détenue par l'étranger, détenteurs par secteur, dividendes, entreprises sous
-contrôle étranger par pays. Contrôles : les détenteurs font le total, les dividendes bouclent, la forme des jeux est celle attendue.
+contrôle étranger par pays, et ce que les groupes français contrôlent à l'étranger (`controlAbroad`, champ facultatif : filiales, emplois, chiffre d'affaires, investissements, par année et par pays ; une valeur secrète reste vide). Contrôles : les détenteurs font le total, les dividendes bouclent, les filiales à l'étranger font le total Union + hors Union sur la même dernière année que le contrôle étranger sans chute brutale, la forme des jeux est celle attendue.
 Chaque mercredi (`possede.yml`), groupe `possede`. Les participations de l'État n'ont pas de source ouverte lisible par une machine : le fichier le dit.
 
 ## Aides à la presse (`sillage aides-presse`)
@@ -240,7 +240,7 @@ indicateur dans l'API (`pytest -m real`, une requête à la fois). Lancé deux f
 
 `sillage medias-flux`, then the Médias page and the daily counts go to the public store. Articles are not published: each
 run keeps its run log (feed addresses, counts, errors; no title) as the artifact `medias-flux-<day>-<attempt>` for 14 days.
-`sillage medias-reperes` (ownership, fact-checks) is not run here: its output names people and is read by a private tool.
+`sillage medias-reperes` (ownership; the fact-check feeds are no longer read) is not run here: its output names people and is read by a private tool.
 
 **Which outlets are read.** `access` in `src/sillage/medias/panel.yaml` is the only rule, with its reason and the day it
 was checked by hand: only `ouvert` is read, kept, counted or published (`flux.is_open`; tests hold it). Checked on
@@ -254,6 +254,11 @@ After a change of `access` is merged, run once `gh workflow run medias.yml -f dr
 `dry_run=false`, it only tries). `--retrait` compares with the published files reduced to the open outlets: what those
 had may still not be lost, and the flag has no effect once the reduced files are out. Until then the daily run stops in
 error for these two files and the site keeps the old ones.
+
+**Retired fact-check lists: the same single exception.** The published `medias.json` still carries `factChecks` (79 titles
+of three newsrooms). The new file has none, which the loss rules would refuse (`factChecks.total`). The same `--retrait`
+run leaves that field out of the comparison, once: the open outlets stay protected, and a later run that loses articles
+is refused again. Merge and publish the site first (it accepts both shapes), then run the withdrawal once.
 
 State between runs is in the Actions cache: `medias-articles-*` (`data/medias`: article metadata, ETags). If it is evicted,
 articles that have left their feeds are gone, and the outlet pages rebuild over the following days.
