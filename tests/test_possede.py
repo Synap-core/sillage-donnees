@@ -122,7 +122,7 @@ def test_what_french_groups_control_abroad(doc):
     # the countries that control in France are all there, with the same codes and the same French names
     names = {c["code"]: c["label"] for c in top}
     assert all(names[c["code"]] == c["label"] for c in doc["control"]["countries"])
-    assert len(top) == 22 and {"IN", "BR", "PL", "MX", "MA", "RO", "CN_X_HK", "CA"} <= set(names)
+    assert len(top) == 20 and {"IN", "BR", "PL", "MX", "MA", "RO", "CN_X_HK", "CA"} <= set(names)  # 12 + 15, of which 7 on both sides
     assert not {"WRL_REST", "OFFSHO", "EUR", "AME", "ASI", "AFR", "INT_EU27_2020", "EXT_EU27_2020", "FR"} & set(names)
     assert any("ne couvrent pas exactement les mêmes secteurs" in x and "S94" in x for x in doc["limits"])
 
