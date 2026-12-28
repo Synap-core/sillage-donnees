@@ -1,12 +1,15 @@
 # Les huit thèmes de l'arbre d'innovation qui pousse tout seul (`sillage arbre`, src/sillage/arbre.py).
 #
 # Ce fichier est LE SEUL CHOIX HUMAIN de l'arbre. Tout le reste (quels mots deviennent des points, leur nom,
-# leurs mesures, leurs liens, leurs familles) est calculé par des règles écrites dans le code, sur des données ouvertes.
+# leurs mesures, leurs liens) est calculé par des règles écrites dans le code, sur des données ouvertes.
 # À relire à chaque ajout de thème. Un thème sans sous-domaine n'est pas encore rempli : la page le dit.
 #
 # - sous_domaines : sous-domaines OpenAlex (https://api.openalex.org/subfields). Chacun apporte tous ses sujets.
 # - sujets        : sujets OpenAlex ajoutés (https://api.openalex.org/topics), quand un sujet utile vit dans un autre sous-domaine.
 # - sujets_ecartes: sujets OpenAlex retirés d'un sous-domaine choisi, parce qu'ils parlent d'autre chose que du thème.
+# - familles      : courte liste relue de grandes classes Wikidata (bois, béton, fibres...). La famille d'un point est la plus proche
+#                   de ces classes dans l'ascendance Wikidata du point ; en cas d'égalité, l'ordre de la liste décide ; sans classe trouvée, le mot est écarté.
+#                   Un point doit aussi avoir un article dans Wikipédia en français (c'est ce qui dit que la chose est connue et nommable).
 # - classes       : classes Wikidata qui disent « ceci est une chose du thème » (matière, procédé). Un mot n'est un point que s'il
 #                   descend d'une de ces classes, à trois niveaux au plus (un seul pour un procédé : plus haut, Wikidata range le traitement de données sous « procédé de fabrication »). Les classes d'exclusion écartent ce qui n'est pas une
 #                   chose à comparer (maladie, médicament, pollution).
@@ -53,6 +56,11 @@ themes:
       - {id: Q287, nom: "bois"}
       - {id: Q354757, nom: "bois d'œuvre"}
       - {id: Q1147096, nom: "plante à fibres"}
+      - {id: Q20026824, nom: "fibre végétale"}
+      - {id: Q161, nom: "fibre"}
+      - {id: Q137424905, nom: "type de matériau", niveaux: 1}
+      - {id: Q7946, nom: "minéral"}
+      - {id: Q8063, nom: "roche"}
       - {id: Q1408288, nom: "procédé de fabrication", niveaux: 1}
       - {id: Q1408286, nom: "procédé de production", niveaux: 1}
     classes_exclues:
@@ -62,6 +70,21 @@ themes:
       - {id: Q28885102, nom: "substance pharmaceutique"}
       - {id: Q574376, nom: "impact de l'humain sur l'environnement"}
       - {id: Q58734, nom: "pollution"}
+      - {id: Q11344, nom: "élément chimique"}
+    familles:
+      # La famille d'un point est la première classe de cette liste que sa fiche Wikidata atteint, la plus proche d'abord ;
+      # à égalité, l'ordre de la liste. Sans classe trouvée, le mot est écarté.
+      - {id: bois, nom: "Bois et dérivés", classes: [Q287, Q1317763, Q9380081, Q5469189, Q1370714, Q354757]}
+      - {id: terre, nom: "Terre, pierre et chaux", classes: [Q42302, Q8063, Q22731, Q7946, Q40089, Q189566, Q45621]}
+      - {id: beton, nom: "Béton et ciment", classes: [Q22657, Q45190, Q863583]}
+      - {id: fibres, nom: "Fibres végétales", classes: [Q20026824, Q1147096, Q1192049, Q1269339]}
+      - {id: bio, nom: "Plastique d'origine végétale ou biodégradable", classes: [Q413458, Q864487, Q57305881, Q4119016, Q422649, Q134219, Q80294]}
+      - {id: composite, nom: "Matériau composite", classes: [Q181790]}
+      - {id: petrole, nom: "Plastique issu du pétrole", classes: [Q11474, Q380677, Q145205]}
+      - {id: polymere, nom: "Autres polymères", classes: [Q81163, Q60575243]}
+      - {id: procede, nom: "Procédé de fabrication", classes: [Q1408288, Q1408286]}
+      - {id: dechet, nom: "Déchet réutilisé", classes: [Q45701, Q1128255, Q903495, Q2267412, Q37328535]}
+      - {id: construction, nom: "Autres matériaux de construction", classes: [Q206615, Q16110223]}
   - slug: mobilite-et-espace
     titre: "Mobilité et espace"
   - slug: sante-et-vivant

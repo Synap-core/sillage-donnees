@@ -58,6 +58,7 @@ def main(argv: list[str] | None = None) -> int:
     ar = sub.add_parser("arbre", help="l'arbre d'innovation qui pousse tout seul (OpenAlex, Wikidata, CORDIS) → out/pages/arbre.json")
     ar.add_argument("--offline", action="store_true", help="ne télécharge rien : dérive du dernier instantané")
     ar.add_argument("--reuse", action="store_true", help="reprend les réponses du dernier instantané et ne demande que les manquantes")
+    ar.add_argument("--no-openalex", action="store_true", help="n'appelle pas OpenAlex (budget du jour épuisé) : ce qui manque reste vide et dit « à mesurer »")
     pr = sub.add_parser("propriete", help="liens de propriété GLEIF des entreprises suivies → out/pages/propriete.json + out/maison/propriete.parquet")
     pr.add_argument("--offline", action="store_true", help="ne télécharge rien : dérive du dernier instantané")
     po = sub.add_parser("possede", help="qui possède la France ? vue d'ensemble (titres, dividendes, contrôle étranger) → out/pages/possede.json")
@@ -119,7 +120,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "arbre":
         from .arbre import FILE, run
 
-        results = run(offline=args.offline, reuse=args.reuse)
+        results = run(offline=args.offline, reuse=args.reuse or args.no_openalex, no_openalex=args.no_openalex)
         for name, ok, detail in results:
             print(f"{'OK  ' if ok else 'FAIL'} {name:34} {detail}")
         failed = sum(not ok for _, ok, _ in results)

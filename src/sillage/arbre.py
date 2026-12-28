@@ -43,7 +43,7 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass
 from itertools import combinations
 from pathlib import Path
-from urllib.parse import urlencode
+from urllib.parse import quote, urlencode
 
 import httpx
 import yaml
@@ -68,37 +68,37 @@ Result = tuple[str, bool, str]
 
 WINDOW = 3  # the last three full years: the current year is incomplete and is never compared
 GAP = 5  # the comparison years are the same three, five years earlier
-MIN_WORK = 100  # studies of the theme with the word, in the window
+MIN_WORK = 100  # studies of the theme that carry the word, in the window (counted topic by topic: a floor)
 MAX_SPREAD = 8.0  # effective number of topics (exp of the entropy) above which a word is general
-MIN_CONCENTRATION = 0.01  # share of all the studies that carry the word which fall in the theme (window / all years: a floor)
 MAX_DEPTH = 3  # steps up the Wikidata classes (a process is accepted at one step only: deeper, Wikidata calls data processing a manufacturing process)
-MIN_HEAD_THINGS = 3  # a word without a Wikidata item is a thing if its last word ends at least this many recognised things
-MERGE_JACCARD = 0.5  # two words whose studies overlap this much are one point
+SUB_OVERLAP = 0.5  # a point that is a direct subclass of another, with this share of its studies in common, is only another name
 LINK_LIFT = 4.0  # joint studies / expected joint studies
 LINK_MIN = 10  # at least this many studies together
 LINKS_PER_POINT = 6  # the strongest links shown for each point
 MIN_MOMENTUM_BASE = 15  # fewer studies in the comparison years: no momentum, never a ratio of small numbers
 MIN_STAGE_PROJECTS = 5  # fewer projects: the stage is null, never guessed
-KEEP_STUDIED = 35  # the points are the most studied words ...
-KEEP_SPECIFIC = 60  # ... and the words most proper to the theme (a niche thing is not drowned by the big ones)
-MAX_POINTS = 120
-MIN_POINTS = 25
+AGE_SHARE = 0.10  # the age of a point: the first year it reaches this share of its present yearly volume in the theme
+MAX_POINTS = 90
+PER_FAMILY = 8  # the most studied points of each family; with the families of the theme, never more than MAX_POINTS
+FAMILY_DEPTH = 4  # steps up the Wikidata classes to find the family
+MIN_POINTS = 30
 BATCH = 10
+CALL_USD = 0.0001  # what OpenAlex bills a count, a group or a keyword call
 BUDGET_USD = 0.05  # OpenAlex without a key shares a free budget of about 0.10 dollar a day: stop far before
-FAMILY_METHOD = "liens"  # kept after comparing the two (see the page's `familyTest`)
-MIN_FAMILY = 3
+WIKIPEDIA_LICENCE = "CC BY-SA 4.0"
 
 RULES = [
-    ("assez-etudie", f"Au moins {MIN_WORK} études du thème portent le mot sur les trois dernières années pleines."),
+    ("assez-etudie", f"Au moins {MIN_WORK} études du thème portent le mot sur les trois dernières années pleines (le nombre d'études DANS le thème, pas la part du mot qui est dans le thème : un mot courant est étudié ailleurs aussi)."),
     ("pas-general", f"Le mot n'est pas dispersé sur beaucoup de sujets sans rapport (au plus {MAX_SPREAD:g} sujets « équivalents »)."),
-    ("pas-ailleurs", f"Au moins {MIN_CONCENTRATION * 100:g} % de toutes les études qui portent le mot sont dans le thème."),
-    ("est-une-chose", "Wikidata dit que c'est une matière, une substance, un polymère, un matériau de construction, un bois, "
-                      "une plante à fibres (trois niveaux au plus) ou un procédé de fabrication (un niveau), et ni une maladie, ni un médicament, ni une pollution. "
-                      f"Sans fiche Wikidata, le mot est gardé si son dernier mot termine au moins {MIN_HEAD_THINGS} choses reconnues."),
-    ("doublons", "Les doublons sont fusionnés : même fiche Wikidata, même nom au pluriel ou avec un tiret près, ou deux mots "
-                 f"dont les études se recoupent à plus de {int(MERGE_JACCARD * 100)} %. Les mesures d'un point fusionné sont celles de son mot le plus étudié."),
-    ("selection", f"Parmi les choses restantes, on garde les {KEEP_STUDIED} plus étudiées et les {KEEP_SPECIFIC} plus propres au thème "
-                  "(celles dont la plus grande part des études est dans le thème), pour qu'une chose de niche ne soit pas noyée par les grandes."),
+    ("est-une-chose", "Wikidata dit que c'est une matière, une substance, un polymère, un matériau de construction, un bois, une roche, un minéral, "
+                      "une fibre (trois niveaux au plus) ou un procédé de fabrication (un niveau), et ni une maladie, ni un médicament, ni une pollution, ni un élément chimique seul."),
+    ("article-francais", "La fiche Wikidata du mot a un article dans Wikipédia en français : cela dit que la chose est connue et donne son nom et son explication. "
+                         "Un mot sans fiche, ou sans article français, est écarté."),
+    ("famille", "Le mot entre dans une des grandes familles relues du thème (bois, terre et pierre, béton et ciment, fibres végétales, plastique d'origine végétale, "
+                "plastique issu du pétrole, composite, procédé, déchet réutilisé, matériau de construction) : la classe Wikidata la plus proche décide. Sinon il est écarté."),
+    ("doublons", "Les doublons sont fusionnés : même fiche Wikidata, même nom au pluriel ou avec un tiret près, ou une sous-classe directe de l'autre "
+                 f"avec plus de {int(SUB_OVERLAP * 100)} % d'études communes (quand les deux ont été comptés). L'autre nom devient « aussi appelé »."),
+    ("plafond", f"Chaque famille garde ses {PER_FAMILY} points les plus étudiés, pour que toutes restent visibles et que le thème ne dépasse pas {MAX_POINTS} points."),
 ]
 
 # ─── Themes ────────────────────────────────────────────────────────────────────
@@ -114,6 +114,7 @@ class Theme:
     dropped: tuple[tuple[str, str], ...]
     classes: tuple[tuple[str, int], ...]  # (Wikidata class, steps up allowed)
     banned: tuple[str, ...]
+    families: tuple[tuple[str, str, tuple[str, ...]], ...] = ()  # (id, French name, Wikidata classes), nearest class first
 
     @property
     def filled(self) -> bool:
@@ -127,7 +128,8 @@ def load_themes(path: Path | None = None) -> list[Theme]:
         pairs = lambda key: tuple((x["id"], x["nom"]) for x in t.get(key, []))  # noqa: E731
         out.append(Theme(t["slug"], t["titre"], t.get("question"), pairs("sous_domaines"), pairs("sujets"), pairs("sujets_ecartes"),
                          tuple((x["id"], x.get("niveaux", MAX_DEPTH)) for x in t.get("classes", [])),
-                         tuple(x["id"] for x in t.get("classes_exclues", []))))
+                         tuple(x["id"] for x in t.get("classes_exclues", [])),
+                         tuple((f["id"], f["nom"], tuple(f["classes"])) for f in t.get("familles", []))))
     return out
 
 
@@ -281,6 +283,71 @@ class Wikidata(Recorder):
         return seen
 
 
+    # Cards: what the French Wikipedia and Wikimedia Commons say of an item (free, kept in the snapshot like the rest).
+
+    def _json(self, url: str, params: dict) -> dict:
+        if self.client is None:
+            raise KeyError(f"réponse absente de l'instantané : {url[:60]} {str(params)[:80]}")
+        for n in range(6):
+            r = self.client.get(url, params=params)
+            if r.status_code in (429, 500, 502, 503, 504) and n < 5:
+                time.sleep(_retry_after(r, n))
+                continue
+            r.raise_for_status()
+            break
+        time.sleep(self.pause)
+        self._fresh()
+        return r.json()
+
+    def cards(self, qids) -> None:
+        """For each item: the title of its French article, its French description, the file of its image (P18)."""
+        todo = sorted({q for q in qids if q and f"card:{q}" not in self.calls})
+        for i in range(0, len(todo), 50):
+            chunk = todo[i : i + 50]
+            ents = self._json(WIKIDATA, {"action": "wbgetentities", "ids": "|".join(chunk), "props": "sitelinks|descriptions|claims",
+                                         "languages": "fr", "sitefilter": "frwiki", "format": "json"}).get("entities", {})
+            for q in chunk:
+                e = ents.get(q, {})
+                title = e.get("sitelinks", {}).get("frwiki", {}).get("title")
+                image = next((c["mainsnak"]["datavalue"]["value"] for c in e.get("claims", {}).get("P18", [])
+                              if c.get("mainsnak", {}).get("datavalue") and c.get("rank") != "deprecated"), None)
+                self.calls[f"card:{q}"] = {"titre": title, "description": e.get("descriptions", {}).get("fr", {}).get("value"), "image": image}
+
+    def extracts(self, titles) -> None:
+        """The first sentence of each French article (CC BY-SA 4.0)."""
+        todo = sorted({t for t in titles if t and f"wp:{t}" not in self.calls})
+        for i in range(0, len(todo), 20):
+            chunk = todo[i : i + 20]
+            d = self._json("https://fr.wikipedia.org/w/api.php", {"action": "query", "prop": "extracts", "exintro": 1, "explaintext": 1, "exsentences": 1,
+                                                                  "exlimit": 20, "redirects": 1, "titles": "|".join(chunk), "format": "json"}).get("query", {})
+            back = {x["to"]: x["from"] for x in d.get("redirects", [])} | {x["to"]: x["from"] for x in d.get("normalized", [])}
+            found = {}
+            for page in d.get("pages", {}).values():
+                t = page.get("title", "")
+                found[back.get(back.get(t, t), back.get(t, t))] = (page.get("extract") or "").strip() or None
+            for t in chunk:
+                self.calls[f"wp:{t}"] = found.get(t)
+
+    def images(self, files) -> None:
+        """Author and licence of each Commons file."""
+        todo = sorted({f for f in files if f and f"cm:{f}" not in self.calls})
+        for i in range(0, len(todo), 40):
+            chunk = todo[i : i + 40]
+            d = self._json("https://commons.wikimedia.org/w/api.php", {"action": "query", "prop": "imageinfo", "iiprop": "extmetadata|url",
+                                                                       "iiextmetadatafilter": "Artist|LicenseShortName", "titles": "|".join(f"File:{f}" for f in chunk),
+                                                                       "format": "json"}).get("query", {})
+            back = {x["to"]: x["from"] for x in d.get("normalized", [])}
+            found = {}
+            for page in d.get("pages", {}).values():
+                info = (page.get("imageinfo") or [{}])[0]
+                meta = info.get("extmetadata", {})
+                found[back.get(page.get("title", ""), page.get("title", ""))] = {
+                    "auteur": re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", meta.get("Artist", {}).get("value", ""))).strip() or None,
+                    "licence": meta.get("LicenseShortName", {}).get("value") or None, "page": info.get("descriptionurl")}
+            for f in chunk:
+                self.calls[f"cm:{f}"] = found.get(f"File:{f}") or found.get(f"File:{f.replace('_', ' ')}")
+
+
 # ─── Text: normalised names ────────────────────────────────────────────────────
 
 def norm(s: str) -> str:
@@ -421,8 +488,17 @@ def read_keywords(words: dict[str, Word], oa: OpenAlex) -> None:
             w.qid = (r.get("ids", {}).get("wikidata") or "").rsplit("/", 1)[-1] or None
 
 
+def wiki_url(title: str) -> str:
+    return "https://fr.wikipedia.org/wiki/" + quote(title.replace(" ", "_"), safe="_(),'!:")
+
+
+def clean_title(title: str) -> str:
+    """The title of a French article without its disambiguation: `Pisé (construction)` -> `Pisé`."""
+    return re.sub(r"\s+\([^)]*\)\s*$", "", title).strip()
+
+
 def pick_things(words: dict[str, Word], theme: Theme, oa: OpenAlex, wd: Wikidata, funnel: dict) -> list[Word]:
-    """Rules 1 to 4: from the candidate words to the things."""
+    """Rules 1 to 4: from the candidate words to the things that have a French article."""
     classes, banned = dict(theme.classes), set(theme.banned)
     first = []
     for w in sorted(words.values(), key=lambda x: x.id):
@@ -432,33 +508,25 @@ def pick_things(words: dict[str, Word], theme: Theme, oa: OpenAlex, wd: Wikidata
             funnel["pas-general"].append(w.name)
         else:
             first.append(w)
-    read_keywords({w.id: w for w in first}, oa)  # the global count of a word is asked only for those that passed
-    kept = []
-    for w in first:
-        if not w.works_all or w.work / w.works_all < MIN_CONCENTRATION:
-            funnel["pas-ailleurs"].append(w.name)
-        else:
-            kept.append(w)
-    wd.climb({w.qid for w in kept if w.qid}, MAX_DEPTH)
-    things, heads = [], Counter()
-    nothing = []
-    for w in kept:
-        if w.qid:
-            above = wd.up(w.qid, MAX_DEPTH)
-            if any(above.get(c, 99) <= steps for c, steps in classes.items()) and not above.keys() & banned:
-                things.append(w)
-                heads[singular(norm(w.name).split()[-1])] += 1
-            else:
-                funnel["est-une-chose"].append(w.name)
-        else:
-            nothing.append(w)
-    for w in nothing:
-        head = singular(norm(w.name).split()[-1])
-        if heads[head] >= MIN_HEAD_THINGS and len(norm(w.name).split()) > 1:
+    read_keywords({w.id: w for w in first}, oa)
+    with_item = [w for w in first if w.qid]
+    funnel["article-francais"] += [w.name for w in first if not w.qid]  # no Wikidata item: nothing to say it is known
+    wd.climb({w.qid for w in with_item}, MAX_DEPTH)
+    things = []
+    for w in with_item:
+        above = wd.up(w.qid, MAX_DEPTH)
+        if any(above.get(c, 99) <= steps for c, steps in classes.items()) and not above.keys() & banned:
             things.append(w)
         else:
             funnel["est-une-chose"].append(w.name)
-    return things
+    wd.cards({w.qid for w in things})
+    known = []
+    for w in things:
+        if wd.calls[f"card:{w.qid}"]["titre"]:
+            known.append(w)
+        else:
+            funnel["article-francais"].append(w.name)
+    return known
 
 
 def merge_same(things: list[Word], wd: Wikidata) -> list[list[Word]]:
@@ -485,8 +553,9 @@ def merge_same(things: list[Word], wd: Wikidata) -> list[list[Word]]:
     return [sorted(g, key=lambda x: (-x.work, x.id)) for g in groups.values()]
 
 
-def merge_groups(groups: list[list[Word]], co: dict[str, dict[str, int]], counts: dict[str, int]) -> list[list[Word]]:
-    """Two groups whose lead words name almost the same studies are one (the studies of both, over their union)."""
+def merge_sub(groups: list[list[Word]], wd: Wikidata, co: dict[str, dict[str, int]], counts: dict[str, int]) -> list[list[Word]]:
+    """A point that is a direct subclass of another and shares most of its studies with it is another name of it.
+    Only when both were counted: a pair that cannot be judged stays two points."""
     parent = list(range(len(groups)))
 
     def find(x):
@@ -495,65 +564,38 @@ def merge_groups(groups: list[list[Word]], co: dict[str, dict[str, int]], counts
             x = parent[x]
         return x
 
-    lead = [g[0].id for g in groups]
     for i, j in combinations(range(len(groups)), 2):
-        a, b = lead[i], lead[j]
-        both = max(co.get(a, {}).get(b, 0), co.get(b, {}).get(a, 0))
-        union = counts[a] + counts[b] - both
-        if union > 0 and both / union >= MERGE_JACCARD:
+        a, b = groups[i][0], groups[j][0]
+        direct = b.qid in wd.calls.get(a.qid, {}).get("up", []) or a.qid in wd.calls.get(b.qid, {}).get("up", [])
+        if not direct or a.id not in counts or b.id not in counts:
+            continue
+        both = max(co.get(a.id, {}).get(b.id, 0), co.get(b.id, {}).get(a.id, 0))
+        if both / min(counts[a.id], counts[b.id]) > SUB_OVERLAP:
             parent[find(j)] = find(i)
     out: dict[int, list[list[Word]]] = defaultdict(list)
     for i, g in enumerate(groups):
         out[find(i)].append(g)
-    return [[w for g in sorted(gs, key=lambda g: (-counts[g[0].id], g[0].id)) for w in g] for gs in out.values()]
+    return [[w for g in sorted(gs, key=lambda g: (-g[0].work, g[0].id)) for w in g] for gs in out.values()]
 
 
-def communities(nodes: list[str], weight: dict[tuple[str, str], float]) -> dict[str, int]:
-    """Greedy modularity (Clauset-Newman-Moore) on the weighted links: deterministic, no parameter."""
-    comm = {n: i for i, n in enumerate(sorted(nodes))}
-    total = sum(weight.values())
-    if total <= 0:
-        return comm
-    deg: dict[int, float] = defaultdict(float)
-    link: dict[tuple[int, int], float] = defaultdict(float)
-    for (a, b), w in weight.items():
-        deg[comm[a]] += w
-        deg[comm[b]] += w
-        x, y = sorted((comm[a], comm[b]))
-        link[(x, y)] += w
-    while True:
-        best, pair = 0.0, None
-        for (x, y), w in sorted(link.items()):
-            if x == y:
-                continue
-            gain = w / total - deg[x] * deg[y] / (2 * total * total)
-            if gain > best + 1e-12:
-                best, pair = gain, (x, y)
-        if pair is None:
-            break
-        x, y = pair
-        for k in [k for k in link if y in k]:
-            w = link.pop(k)
-            other = k[0] if k[1] == y else k[1]
-            nk = tuple(sorted((x, x if other == y else other)))
-            link[nk] += w
-        deg[x] += deg.pop(y)
-        for n, c in comm.items():
-            if c == y:
-                comm[n] = x
-    return comm
+def family_of(qid: str, theme: Theme, wd: Wikidata) -> tuple[str, str] | None:
+    """The family of a point: the nearest of the reviewed classes of the theme in its Wikidata ancestry (ties: the list's order)."""
+    above = wd.up(qid, FAMILY_DEPTH)
+    best: tuple[int, int, str, str] | None = None
+    for rank, (fid, name, classes) in enumerate(theme.families):
+        steps = min((above[c] for c in classes if c in above), default=None)
+        if steps is not None and (best is None or (steps, rank) < best[:2]):
+            best = (steps, rank, fid, name)
+    return (best[2], best[3]) if best else None
 
 
-def modularity(comm: dict[str, int], weight: dict[tuple[str, str], float]) -> float:
-    total = sum(weight.values())
-    if total <= 0:
-        return 0.0
-    inside, deg = 0.0, defaultdict(float)
-    for (a, b), w in weight.items():
-        deg[comm[a]] += w
-        deg[comm[b]] += w
-        inside += w if comm[a] == comm[b] else 0.0
-    return inside / total - sum((d / (2 * total)) ** 2 for d in deg.values())
+def age_of(by_year: dict[int, int], last_full: int, work: int | None) -> int | None:
+    """The first year the point reaches AGE_SHARE of its present yearly volume in the theme (the mean of the last three full years)."""
+    recent = [by_year.get(y, 0) for y in range(last_full - WINDOW + 1, last_full + 1)]
+    volume = sum(recent) / WINDOW
+    if volume <= 0:
+        return None
+    return next((y for y in sorted(by_year) if y <= last_full and by_year[y] >= AGE_SHARE * volume), None)
 
 
 def build_theme(theme: Theme, oa: OpenAlex, wd: Wikidata, projects: list[list], today: dt.date) -> dict:
@@ -563,6 +605,17 @@ def build_theme(theme: Theme, oa: OpenAlex, wd: Wikidata, projects: list[list], 
     words = candidate_words(topics, oa, now)
     n_words = len(words)
     things = pick_things(words, theme, oa, wd, funnel)
+    wd.climb({w.qid for w in things}, FAMILY_DEPTH)
+    family: dict[str, str] = {}
+    kept = []
+    for w in things:
+        f = family_of(w.qid, theme, wd)
+        if f:
+            family[w.id] = f[0]
+            kept.append(w)
+        else:
+            funnel["famille"].append(w.name)
+    things = kept
     n_things = len(things)
     tf = "primary_topic.id:" + "|".join(sorted(topics))
     yr = lambda y: f"publication_year:{y[0]}-{y[1]}"  # noqa: E731
@@ -570,70 +623,111 @@ def build_theme(theme: Theme, oa: OpenAlex, wd: Wikidata, projects: list[list], 
     theme_fr = oa.count(f"{tf},{yr(now)},authorships.countries:FR")
     theme_top = oa.count(f"{tf},{yr(now)},citation_normalized_percentile.is_in_top_10_percent:true")
 
-    # Measures of the lead word of each group (the most studied of the words merged by name), ten words a call.
+    # Duplicates, part one: same item or same name. Part two needs the counts, asked or already kept.
     groups = merge_same(things, wd)
+    live = oa.client is not None  # offline, what the snapshot does not hold stays null and says it must be measured
 
-    def many(ids: list[str], extra: str, years: tuple[int, int]) -> dict[str, int]:
-        """The count of each word, ten at a time (a word missing from the 200 first of a batch is asked alone); each is kept by itself."""
+    def cooc(i: str) -> dict | None:
+        params = {"filter": f"{tf},keywords.id:{i},{yr(now)}", "group_by": "keywords.id", "per_page": 200}
+        key = oa._key("works", params)
+        if key not in oa.calls and not live:
+            return None
+        return oa.ask("works", **params)
+
+    co: dict[str, dict[str, int]] = {}
+    counts: dict[str, int] = {}
+    for g in groups:
+        c = cooc(g[0].id)
+        if c:
+            counts[g[0].id] = c["count"]
+            co[g[0].id] = {k: n for k, _, n in c["groups"] if k != g[0].id}
+    groups = merge_sub(groups, wd, co, counts)
+    groups.sort(key=lambda g: (-g[0].work, g[0].id))
+    seen: Counter[str] = Counter()
+    capped = []
+    for g in groups:
+        seen[family[g[0].id]] += 1
+        if seen[family[g[0].id]] <= PER_FAMILY and len(capped) < MAX_POINTS:
+            capped.append(g)
+        else:
+            funnel["plafond"].append(g[0].name)
+    groups = capped
+    funnel["doublons"] = [x.name for g in groups for x in g[1:]]
+    ids = sorted(g[0].id for g in groups)
+
+    # Measures: the snapshot's, else asked when the run may ask, else null with `aMesurer`.
+    def many(extra: str, years: tuple[int, int]) -> dict[str, int | None]:
         tail = f",{extra}" if extra else ""
         span = f"{years[0]}-{years[1]}"
         need = [k for k in ids if word_key(tf, span, extra, k) not in oa.calls]
-        for i in range(0, len(need), BATCH):
-            chunk = need[i : i + BATCH]
-            got = oa.groups(f"{tf},keywords.id:{'|'.join(chunk)},publication_year:{span}{tail}")
-            for k in chunk:
-                oa.calls[word_key(tf, span, extra, k)] = got[k][1] if k in got else oa.count(f"{tf},keywords.id:{k},publication_year:{span}{tail}")
-        return {k: oa.calls[word_key(tf, span, extra, k)] for k in ids}
+        if live:
+            for i in range(0, len(need), BATCH):
+                chunk = need[i : i + BATCH]
+                got = oa.groups(f"{tf},keywords.id:{'|'.join(chunk)},publication_year:{span}{tail}")
+                for k in chunk:
+                    oa.calls[word_key(tf, span, extra, k)] = got[k][1] if k in got else oa.count(f"{tf},keywords.id:{k},publication_year:{span}{tail}")
+        return {k: oa.calls.get(word_key(tf, span, extra, k)) for k in ids}
 
-    studied = sorted(groups, key=lambda g: (-g[0].work, g[0].id))[:KEEP_STUDIED]
-    specific = sorted(groups, key=lambda g: (-g[0].work / g[0].works_all, g[0].id))[:KEEP_SPECIFIC]
-    chosen = {g[0].id for g in studied} | {g[0].id for g in specific}
-    kept_groups = [g for g in groups if g[0].id in chosen]
-    funnel["selection"] = [g[0].name for g in groups if g[0].id not in chosen]
-    c_now = many(sorted(g[0].id for g in kept_groups), "", now)
-    kept_groups.sort(key=lambda g: (-c_now[g[0].id], g[0].id))
-    ids = sorted(g[0].id for g in kept_groups)
-    c_before = many(ids, "", before)
-    c_fr = many(ids, "authorships.countries:FR", now)
-    c_top = many(ids, "citation_normalized_percentile.is_in_top_10_percent:true", now)
-
-    # The words studied with each lead word (one call each), then the groups whose studies overlap are merged.
-    co: dict[str, dict[str, int]] = {}
-    counts: dict[str, int] = dict(c_now)
+    c_now, c_before = many("", now), many("", before)
+    c_fr, c_top = many("authorships.countries:FR", now), many("citation_normalized_percentile.is_in_top_10_percent:true", now)
+    years_of: dict[str, dict[int, int] | None] = {}
     for i in ids:
-        g = oa.ask("works", filter=f"{tf},keywords.id:{i},{yr(now)}", group_by="keywords.id", per_page=200)
-        counts[i] = g["count"]
-        co[i] = {k: c for k, _, c in g["groups"] if k != i}
-    kept_groups = merge_groups(kept_groups, co, counts)
-    kept_groups.sort(key=lambda g: (-c_now[g[0].id], g[0].id))
-    funnel["doublons"] = [x.name for g in kept_groups for x in g[1:]]
-    points = []
+        params = {"filter": f"{tf},keywords.id:{i}", "group_by": "publication_year", "per_page": 200}
+        got = oa.calls.get(oa._key("works", params)) or (oa.ask("works", **params) if live else None)
+        years_of[i] = {int(k): n for k, _, n in got["groups"]} if got else None
 
-    for g in kept_groups:
+    # Cards: names, explanations, images.
+    leads = {g[0].id: g for g in groups}
+    cards = {i: wd.calls[f"card:{g[0].qid}"] for i, g in leads.items()}
+    wd.extracts({c["titre"] for c in cards.values() if not c["description"]})
+    wd.images({c["image"] for c in cards.values()})
+
+    points = []
+    for g in groups:
         lead = g[0]
-        fr = wd.calls.get(lead.qid or "", {}).get("fr")
+        card = cards[lead.id]
+        title = clean_title(card["titre"])
         names = [x.name for x in g]
         stage = cordis_for(names, projects)
         n_now, n_before = c_now[lead.id], c_before[lead.id]
-        share_now, share_before = n_now / theme_now, (n_before / theme_before if theme_before else 0.0)
-        momentum = round(share_now / share_before, 2) if n_before >= MIN_MOMENTUM_BASE and share_before > 0 else None
+        portee = round(c_top[lead.id] / n_now, 3) if c_top[lead.id] is not None and n_now else None
+        age = age_of(years_of[lead.id], now[1], n_now) if years_of[lead.id] else None
+        missing = [m_ for m_, v in (("travail", n_now), ("avant", n_before), ("france", c_fr[lead.id]), ("portee", portee), ("age", age)) if v is None]
+        momentum = None
+        if n_now is not None and n_before is not None and n_before >= MIN_MOMENTUM_BASE and theme_before:
+            momentum = round((n_now / theme_now) / (n_before / theme_before), 2)
+        if card["description"]:
+            expl = {"texte": card["description"], "source": "Wikidata", "url": f"https://www.wikidata.org/wiki/{lead.qid}", "licence": "CC0"}
+        else:
+            text = wd.calls.get(f"wp:{card['titre']}")
+            expl = {"texte": text, "source": "Wikipédia", "url": wiki_url(card["titre"]), "licence": WIKIPEDIA_LICENCE} if text else None
+        img = wd.calls.get(f"cm:{card['image']}") if card["image"] else None
+        fam_id = family[lead.id]
         dom_topic = max((t for x in g for t in x.topics), key=lambda t: sum(x.topics.get(t, 0) for x in g))
         points.append({
-            "id": lead.id, "nom": fr or lead.name, "nomVerifie": bool(fr), "nomAnglais": lead.name,
+            "id": lead.id, "nom": title, "nomVerifie": True, "nomAnglais": lead.name,
             "aussiAppele": [x.name for x in g[1:]], "wikidata": lead.qid,
-            "famille": "", "sujet": dom_topic,
-            "travail": n_now, "avant": n_before, "elan": momentum,
-            "portee": round(c_top[lead.id] / n_now, 3) if n_now else None,
-            "france": {"etudes": c_fr[lead.id], "part": round(c_fr[lead.id] / n_now, 3) if n_now else None},
+            "wikipedia": {"titre": card["titre"], "url": wiki_url(card["titre"]), "licence": WIKIPEDIA_LICENCE},
+            "explication": expl,
+            "image": {"fichier": card["image"], "auteur": img["auteur"] if img else None, "licence": img["licence"] if img else None,
+                      "page": img["page"] if img else "https://commons.wikimedia.org/wiki/File:" + quote(card["image"].replace(" ", "_"), safe="_(),'!:")} if card["image"] else None,
+            "famille": fam_id, "sujet": dom_topic,
+            "travailPlancher": lead.work, "travail": n_now, "avant": n_before, "elan": momentum,
+            "portee": portee,
+            "france": {"etudes": c_fr[lead.id], "part": round(c_fr[lead.id] / n_now, 3) if c_fr[lead.id] is not None and n_now else None},
+            "age": age,
             "argent": {"euros": stage["euros"], "projets": stage["projets"]},
             "stade": {"valeur": stage["stade"], "idee": stage["idee"], "essai": stage["essai"], "terrain": stage["terrain"],
                       "projets": stage["idee"] + stage["essai"] + stage["terrain"], "ecartes": stage["csa"]},
+            "aMesurer": bool(missing), "mesuresManquantes": missing,
         })
     by_id = {p["id"]: p for p in points}
 
-    # Links: the lead words, studied together (ratio to the expected number).
+    # Links: the points that were counted together with their neighbours (ratio to the expected number).
     links = []
     for a, b in combinations(sorted(by_id), 2):
+        if a not in counts or b not in counts:
+            continue
         both = max(co.get(a, {}).get(b, 0), co.get(b, {}).get(a, 0))
         if both < LINK_MIN:
             continue
@@ -647,46 +741,21 @@ def build_theme(theme: Theme, oa: OpenAlex, wd: Wikidata, projects: list[list], 
     keep = {id(lk) for p in by_id for lk in degree[p][:LINKS_PER_POINT]}
     shown = [lk for lk in links if id(lk) in keep]
 
-    # Families: two ways, then the more readable.
-    weight = {(lk["a"], lk["b"]): lk["ensemble"] / (counts[lk["a"]] + counts[lk["b"]] - lk["ensemble"]) for lk in links}
-    comm = communities(sorted(by_id), weight)
-    size = Counter(comm.values())
-    by_topic = {p["id"]: ("t", p["sujet"]) for p in points}
-    apart = Counter(by_topic[i] for i in by_id if size[comm[i]] < MIN_FAMILY)  # points no link joins: filed by their topic
-    by_link = {i: ("l", comm[i]) if size[comm[i]] >= MIN_FAMILY else by_topic[i] if apart[by_topic[i]] >= MIN_FAMILY else ("x", 0) for i in by_id}
-    test = {}
-    chosen = {}
-    for method, assign in (("liens", by_link), ("sujets", by_topic)):
-        fam: dict = defaultdict(list)
-        for pid, f in assign.items():
-            fam[f].append(pid)
-        small = [f for f, members in fam.items() if len(members) < MIN_FAMILY or f[0] == "x"]
-        n_in = sum(len(v) for f, v in fam.items() if f not in small)
-        inside = sum(lk["ensemble"] for lk in links if assign[lk["a"]] == assign[lk["b"]])
-        every = sum(lk["ensemble"] for lk in links) or 1
-        test[method] = {"familles": len(fam) - len(small), "petites": sum(len(fam[f]) for f in small), "plusGrande": max(len(v) for v in fam.values()) if fam else 0,
-                        "partDesPointsEnFamille": round(n_in / len(points), 3) if points else 0.0,
-                        "partDesLiensDedans": round(inside / every, 3)}
-        chosen[method] = (assign, fam, small)
-    assign, fam, small = chosen[FAMILY_METHOD]
+    # Families: from Wikidata classes, in French, the same for every run.
+    names = {fid: name for fid, name, _ in theme.families}
+    order = [fid for fid, _, _ in theme.families]
     families = []
-    rest = [p for f in small for p in fam[f]]
-    for f, members in sorted(fam.items(), key=lambda kv: (-len(kv[1]), str(kv[0]))):
-        if f in small:
-            continue
-        members.sort(key=lambda i: (-by_id[i]["travail"], i))
-        lead_pt = by_id[members[0]]
-        families.append({"id": f"f{len(families) + 1}", "nom": f"Autour de : {lead_pt['nom']}", "nomVerifie": lead_pt["nomVerifie"],
-                         "tete": lead_pt["id"], "points": members})
-    if rest:
-        rest.sort(key=lambda i: (-by_id[i]["travail"], i))
-        families.append({"id": f"f{len(families) + 1}", "nom": "Points isolés", "nomVerifie": True, "tete": None, "points": rest})
-    for f in families:
-        for pid in f["points"]:
-            by_id[pid]["famille"] = f["id"]
+    for fid in order:
+        members = sorted((p["id"] for p in points if p["famille"] == fid), key=lambda i: (-by_id[i]["travailPlancher"], i))
+        if members:
+            families.append({"id": fid, "nom": names[fid], "tete": members[0], "points": members})
     for p in points:
         p.pop("sujet")
-    points.sort(key=lambda p: (-p["travail"], p["id"]))
+    points.sort(key=lambda p: (-p["travailPlancher"], p["id"]))
+    wait = [p for p in points if p["aMesurer"]]
+    n_missing = len(wait)
+    calls_tomorrow = (math.ceil(sum(1 for p in wait if p["travail"] is None) / BATCH) * 4 + sum(1 for p in wait if p["travail"] is None)
+                      + sum(1 for p in wait if "age" in p["mesuresManquantes"]))
     funnel_out = [{"id": rid, "texte": text, "ecartes": len(funnel.get(rid, [])), "exemples": sorted(funnel.get(rid, []), key=lambda s: (len(s), s))[:6]}
                   for rid, text in RULES]
     return {
@@ -696,7 +765,7 @@ def build_theme(theme: Theme, oa: OpenAlex, wd: Wikidata, projects: list[list], 
                    "top10": round(theme_top / theme_now, 3)},
         "mots": {"candidats": n_words, "choses": n_things, "points": len(points)},
         "regles": funnel_out, "familles": families, "points": points, "liens": shown,
-        "essaiFamilles": {"gardee": FAMILY_METHOD, "liens": test["liens"], "sujets": test["sujets"]},
+        "prochainAppel": {"points": n_missing, "appels": calls_tomorrow, "coutUsd": round(calls_tomorrow * CALL_USD, 4)} if n_missing else None,
         "absent": None,
     }
 
@@ -704,7 +773,7 @@ def build_theme(theme: Theme, oa: OpenAlex, wd: Wikidata, projects: list[list], 
 def empty_theme(theme: Theme) -> dict:
     return {"slug": theme.slug, "titre": theme.title, "question": theme.question, "rempli": False, "sousDomaines": [], "sujets": 0,
             "etudes": None, "mots": {"candidats": 0, "choses": 0, "points": 0}, "regles": [], "familles": [], "points": [], "liens": [],
-            "essaiFamilles": None, "absent": "Ce thème n'est pas encore rempli : aucun sous-domaine n'est choisi pour lui."}
+            "prochainAppel": None, "absent": "Ce thème n'est pas encore rempli : aucun sous-domaine n'est choisi pour lui."}
 
 
 # ─── Page ──────────────────────────────────────────────────────────────────────
@@ -720,7 +789,9 @@ def derive(oa: OpenAlex, wd: Wikidata, projects: list[list], stamps: dict, today
     sources = [{"id": sid, "label": label, "publisher": src[sid].publisher, "url": url, "licence": src[sid].licence, "date": stamps.get(sid),
                 "fetchedAt": (generated_at or now_iso())[:10]}
                for sid, label, url in (("arbre-openalex", "OpenAlex : sujets, mots-clés et comptes d'études", "https://openalex.org/"),
-                                       ("arbre-wikidata", "Wikidata : classes et noms français", "https://www.wikidata.org/"),
+                                       ("arbre-wikidata", "Wikidata : classes, fiches, descriptions françaises", "https://www.wikidata.org/"),
+                                       ("arbre-wikipedia", "Wikipédia en français : titres et premières phrases des articles", "https://fr.wikipedia.org/"),
+                                       ("arbre-commons", "Wikimedia Commons : une image libre par point (auteur et licence de chaque image)", "https://commons.wikimedia.org/"),
                                        ("arbre-cordis", "CORDIS : projets Horizon Europe", "https://cordis.europa.eu/"))]
     doc = {
         "version": m.ARBRE_VERSION, "generatedAt": generated_at or now_iso(),
@@ -728,14 +799,16 @@ def derive(oa: OpenAlex, wd: Wikidata, projects: list[list], stamps: dict, today
         "themes": out, "sources": sources,
         "couverture": {"themes": len(out), "themesRemplis": sum(t["rempli"] for t in out), "points": len(pts),
                        "liens": sum(len(t["liens"]) for t in out), "familles": sum(len(t["familles"]) for t in out),
-                       "nomsFrancais": sum(p["nomVerifie"] for p in pts)},
+                       "nomsFrancais": sum(p["nomVerifie"] for p in pts), "aMesurer": sum(p["aMesurer"] for p in pts)},
         "limites": [
             "Un point est un mot-clé que l'on trouve dans des études scientifiques : l'activité de recherche n'est pas l'utilité d'une chose, ni sa réussite.",
             "Les études sont comptées dans la base mondiale OpenAlex, où l'anglais domine : une chose étudiée surtout dans une autre langue est sous-comptée.",
             "Des publications ne disent pas un avancement : un chiffre qui monte dit qu'on en parle plus, pas que la chose marche mieux.",
             "Les mots-clés sont attribués aux études par un algorithme d'OpenAlex, et les classes viennent de Wikidata, que chacun peut modifier : des erreurs restent possibles.",
             "L'argent européen et le stade viennent des projets Horizon Europe dont le titre ou le résumé contient le mot : ce n'est pas l'argent dépensé pour la chose, et un mot très courant en attrape trop.",
-            "Un nom écrit avec `nomVerifie: false` est l'anglais de la source, à relire.",
+            "Le nom d'un point est le titre de son article Wikipédia en français ; son explication est la description française de Wikidata (CC0) ou la première phrase de l'article (CC BY-SA 4.0, adresse donnée). Un mot sans article français n'est pas un point, même s'il est très étudié.",
+            "Une mesure vide avec `aMesurer: true` n'a pas encore été comptée (budget d'OpenAlex du jour épuisé) : rien n'est inventé, `prochainAppel` dit ce qu'il faudra demander. Le « travail plancher » est un minimum sûr, compté sujet par sujet.",
+            "L'âge d'un point est la première année où il atteint 10 % de son volume annuel actuel dans le thème : il dit depuis quand on en parle, pas depuis quand la chose existe.",
         ],
     }
     return json.dumps(doc, ensure_ascii=False, separators=(",", ":")).encode()
@@ -758,14 +831,14 @@ def verify(body: bytes, today: dt.date | None = None) -> list[Result]:
     out.append(("arbre:fenetres", page.fenetres.travail.a == now[1] and page.fenetres.travail.de == now[0]
                 and page.fenetres.avant.a - page.fenetres.travail.a == -GAP and page.fenetres.travail.a < today.year,
                 f"{page.fenetres.travail.de}-{page.fenetres.travail.a} contre {page.fenetres.avant.de}-{page.fenetres.avant.a} : l'année en cours n'est pas comparée"))
-    problems: dict[str, list[str]] = {k: [] for k in ("remplissage", "points", "familles", "liens", "mesures", "stade", "regles", "noms")}
+    problems: dict[str, list[str]] = {k: [] for k in ("remplissage", "points", "familles", "liens", "mesures", "stade", "regles", "noms", "fiches")}
     texts = [*page.limites]
     for t in page.themes:
         filled = t.rempli
         if filled == bool(t.absent):
             problems["remplissage"].append(t.slug)
         if not filled:
-            if t.points or t.familles or t.liens:
+            if t.points or t.familles or t.liens or t.prochainAppel:
                 problems["remplissage"].append(f"{t.slug} : points sans thème rempli")
             continue
         n = len(t.points)
@@ -781,36 +854,53 @@ def verify(body: bytes, today: dt.date | None = None) -> list[Result]:
         if any(lk.a not in ids or lk.b not in ids or lk.a >= lk.b or lk.ensemble < LINK_MIN or lk.rapport < LINK_LIFT for lk in t.liens):
             problems["liens"].append(f"{t.slug} : lien hors des points ou sous le seuil")
         for p in t.points:
-            if p.travail < MIN_WORK or p.avant < 0 or (p.elan is not None and (not math.isfinite(p.elan) or p.elan < 0)):
-                problems["mesures"].append(f"{p.id} travail={p.travail} élan={p.elan}")
-            if p.portee is not None and not 0 <= p.portee <= 1 or p.france.etudes > p.travail or (p.france.part is not None and not 0 <= p.france.part <= 1):
+            asked = {"travail": p.travail, "avant": p.avant, "france": p.france.etudes, "portee": p.portee, "age": p.age}
+            gaps = {k for k, v in asked.items() if v is None}
+            if set(p.mesuresManquantes) != gaps or p.aMesurer != bool(gaps):
+                problems["mesures"].append(f"{p.id} : mesures manquantes {p.mesuresManquantes} contre {sorted(gaps)}")
+            if p.travailPlancher < MIN_WORK or (p.travail is not None and p.travail < p.travailPlancher):
+                problems["mesures"].append(f"{p.id} plancher={p.travailPlancher} travail={p.travail}")
+            if p.elan is not None and (not math.isfinite(p.elan) or p.elan < 0):
+                problems["mesures"].append(f"{p.id} élan={p.elan}")
+            if p.elan is not None and (p.avant is None or p.avant < MIN_MOMENTUM_BASE):
+                problems["mesures"].append(f"{p.id} élan sur une base trop petite")
+            if p.travail is not None and p.avant is not None and p.avant >= MIN_MOMENTUM_BASE and p.elan is None:
+                problems["mesures"].append(f"{p.id} élan absent alors qu'il se calcule")
+            if p.portee is not None and not 0 <= p.portee <= 1 or (p.france.etudes is not None and p.travail is not None and p.france.etudes > p.travail) \
+                    or (p.france.part is not None and not 0 <= p.france.part <= 1):
                 problems["mesures"].append(f"{p.id} portée/France hors de 0 à 1")
-            if (p.elan is None) != (p.avant < MIN_MOMENTUM_BASE):
-                problems["mesures"].append(f"{p.id} élan et base incohérents")
+            if p.age is not None and not 1900 <= p.age <= today.year:
+                problems["mesures"].append(f"{p.id} âge {p.age}")
             st = p.stade
             if st.projets != st.idee + st.essai + st.terrain or (st.projets < MIN_STAGE_PROJECTS) != (st.valeur is None) \
                     or st.valeur not in (None, "idee", "essai", "terrain"):
                 problems["stade"].append(f"{p.id} stade={st.valeur} sur {st.projets} projets")
-            if not p.nomVerifie and p.nom != p.nomAnglais:
+            if not p.nomVerifie or re.search(r"\s\(", p.nom) or not p.wikipedia.url.startswith("https://fr.wikipedia.org/wiki/") or p.wikipedia.licence != WIKIPEDIA_LICENCE:
                 problems["noms"].append(p.id)
-            texts.append(p.nom)
+            if p.explication is None or not p.explication.texte or not p.explication.url.startswith("https://") or not p.explication.licence:
+                problems["fiches"].append(f"{p.id} sans explication sourcée")
+            if p.image is not None and not (p.image.fichier and p.image.page.startswith("https://commons.wikimedia.org/")):
+                problems["fiches"].append(f"{p.id} image sans adresse")
+            texts += [p.nom, p.explication.texte if p.explication else ""]
         texts += [f.nom for f in t.familles]
         if [r.id for r in t.regles] != [r for r, _ in RULES] or t.mots.points != n:
             problems["regles"].append(t.slug)
+        if (t.prochainAppel is None) != (not any(p.aMesurer for p in t.points)):
+            problems["mesures"].append(f"{t.slug} : prochain appel incohérent")
     bad = [x for x in texts if FORBIDDEN_WORDS.search(x)]
     out.append(("arbre:vocabulaire", not bad, "vocabulaire factuel" if not bad else f"mot interdit : {bad[:2]}"))
     for name, label in (("remplissage", "un thème rempli a des points, un thème vide le dit"), ("points", f"{MIN_POINTS} à {MAX_POINTS} points par thème rempli, sans doublon"),
                         ("familles", "chaque point est dans une seule famille"), ("liens", "chaque lien relie deux points et passe les seuils"),
-                        ("mesures", "mesures dans leurs bornes, élan absent si la base est trop petite"),
+                        ("mesures", "mesures dans leurs bornes ; une mesure vide est dite « à mesurer », jamais inventée"),
                         ("stade", f"stade absent sous {MIN_STAGE_PROJECTS} projets, jamais deviné"), ("regles", "les règles publiées sont celles du code"),
-                        ("noms", "un nom non vérifié est l'anglais de la source")):
+                        ("noms", "le nom est le titre de l'article français, sans parenthèse"), ("fiches", "chaque point a une explication sourcée ; une image a son adresse")):
         out.append((f"arbre:{name}", not problems[name], label if not problems[name] else "; ".join(problems[name][:4])))
     c = page.couverture
     pts = [p for t in page.themes for p in t.points]
     out.append(("arbre:couverture", c.points == len(pts) and c.themes == 8 and c.themesRemplis == sum(t.rempli for t in page.themes)
-                and c.liens == sum(len(t.liens) for t in page.themes) and c.nomsFrancais == sum(p.nomVerifie for p in pts),
-                f"{c.points} points, {c.liens} liens, {c.familles} familles"))
-    out.append(("arbre:sources", all(s.licence and s.url for s in page.sources) and len(page.sources) == 3, "trois sources, chacune avec sa licence"))
+                and c.liens == sum(len(t.liens) for t in page.themes) and c.nomsFrancais == sum(p.nomVerifie for p in pts)
+                and c.aMesurer == sum(p.aMesurer for p in pts), f"{c.points} points, {c.liens} liens, {c.familles} familles, {c.aMesurer} à mesurer"))
+    out.append(("arbre:sources", all(s.licence and s.url for s in page.sources) and len(page.sources) == 5, "cinq sources, chacune avec sa licence"))
     return out
 
 
@@ -863,7 +953,7 @@ def fetch_cordis(c: httpx.Client) -> tuple[list[list], str | None]:
 
 # ─── Run ───────────────────────────────────────────────────────────────────────
 
-def run(dest: Path | None = None, offline: bool = False, reuse: bool = False, today: dt.date | None = None) -> list[Result]:
+def run(dest: Path | None = None, offline: bool = False, reuse: bool = False, no_openalex: bool = False, today: dt.date | None = None) -> list[Result]:
     """Ask the sources (or read the newest snapshot), derive, check, and write only if every check passes."""
     import os
 
@@ -876,7 +966,7 @@ def run(dest: Path | None = None, offline: bool = False, reuse: bool = False, to
         else:
             warm = load(newest(), partial_ok=True) if reuse and SNAP.exists() and any(SNAP.iterdir()) else None
             with httpx.Client(timeout=httpx.Timeout(120.0, connect=30.0), headers={"User-Agent": AGENT}, follow_redirects=True) as c:
-                oa = OpenAlex(warm[0] if warm else None, c, os.environ.get("OPENALEX_API_KEY"))
+                oa = OpenAlex(warm[0] if warm else None, None if no_openalex else c, os.environ.get("OPENALEX_API_KEY"))
                 wd = Wikidata(warm[1] if warm else None, c)
                 if warm:
                     projects, cordis_day = warm[2], warm[3].get("arbre-cordis")
