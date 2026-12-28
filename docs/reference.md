@@ -79,6 +79,21 @@ garde chaque réponse sous `data/raw/innovation/<jour>/` et écrit `out/pages/in
 et la recherche en général. `--offline` relit le dernier instantané. Une source qui ne répond pas ou un contrôle qui échoue arrête
 l'exécution sans rien écrire. Groupe de publication à part (`publish --only innovation-mesures`), chaque semaine (`innovation.yml`).
 
+## L'arbre d'innovation qui pousse tout seul (`sillage arbre`)
+
+`uv run sillage arbre` écrit `out/pages/arbre.json` (`contract/arbre.ts`) : pour chaque thème rempli, des points (une matière, une technique, un
+procédé), leurs familles, leurs liens et des mesures séparées (travail, élan, portée, part de la France, argent européen, stade). Aucun but n'est
+choisi par nous et aucune IA n'intervient : le seul choix humain est `curated/arbre-themes.yaml` (les sous-domaines OpenAlex de chaque thème et quelques classes
+Wikidata). Les règles sont écrites dans `src/sillage/arbre.py`, publiées dans la page (`regles`, avec le nombre de mots écartés par chacune)
+et chaque thème dit combien de mots sont candidats, sont des choses, deviennent des points. Seul le thème « Matériaux et chimie » est rempli ; les sept autres
+sont prévus dans la structure et disent qu'ils attendent leur sous-domaine.
+
+Sources : OpenAlex (CC0, sujets, mots-clés, comptes d'études), Wikidata (CC0, classes et noms français), CORDIS Horizon Europe (CC BY 4.0, stade et argent).
+Chaque réponse est gardée sous `data/raw/arbre/<jour>/` ; `--offline` relit le dernier instantané, `--reuse` ne demande que les réponses qui manquent.
+OpenAlex sans clé partage un budget gratuit d'environ 0,10 $ par jour et par adresse réseau : Sillage lit le coût renvoyé, s'arrête à 0,05 $
+et enregistre ce qu'il a obtenu (un thème coûte environ 0,02 $) ; `OPENALEX_API_KEY` donne la clé gratuite d'un compte déjà existant.
+Groupe de publication à part (`publish --only arbre`), chaque semaine (`arbre.yml`).
+
 ## Qui possède la France ? (`sillage propriete` et `sillage possede`)
 
 `uv run sillage propriete` lit les trois copies complètes de GLEIF (entités, liens de consolidation, raisons d'absence de lien ; CC0 ; environ
@@ -111,7 +126,7 @@ Groupe de publication à part (`publish --only aides-presse`) : un fichier annue
 
 ```sh
 uv run sillage publish --dry-run            # vérifie et compare, n'écrit rien
-uv run sillage publish [--only economie|aggregates|radar|medias|votes|pays|aides-presse|communes|carte|innovation-mesures|propriete|possede|medias-historique]
+uv run sillage publish [--only economie|aggregates|radar|medias|votes|pays|aides-presse|communes|carte|innovation-mesures|arbre|propriete|possede|medias-historique]
 ```
 `publish` refuse aussi de remplacer un fichier publié plus récent que le fichier local (`--allow-older`), et, pour les
 agrégats, une source de `meta.json` absente ou avec plus de 5 % de lignes en moins (`--allow-shrink`).
