@@ -85,6 +85,28 @@ class PossedeControl(Model):
     countriesYear: int
 
 
+class PossedeAbroadGroup(Model):
+    code: str
+    label: str
+    enterprises: float | None
+    employed: float | None
+    turnover: float | None
+    investment: float | None
+
+
+class PossedeAbroadYear(Model):
+    year: int
+    world: PossedeAbroadGroup
+    intraEu: PossedeAbroadGroup
+    extraEu: PossedeAbroadGroup
+
+
+class PossedeControlAbroad(Model):
+    years: list[PossedeAbroadYear]
+    countries: list[PossedeAbroadGroup]
+    countriesYear: int
+
+
 class PossedeReference(Model):
     id: str
     label: str
@@ -128,6 +150,7 @@ class PossedeFile(Model):
     issuers: list[PossedeHolding]
     dividends: list[PossedeDividendYear]
     control: PossedeControl
+    controlAbroad: PossedeControlAbroad | None = None
     references: list[PossedeReference]
     cac40Series: list[PossedeSeriesPoint]
     missing: list[PossedeMissing]

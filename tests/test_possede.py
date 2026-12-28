@@ -108,6 +108,91 @@ def test_hand_read_figures_have_their_page_and_the_series_matches(doc):
     assert [x["id"] for x in doc["missing"]] == ["ape"] and "Aucun jeu" in doc["missing"][0]["reason"]
 
 
+def test_what_french_groups_control_abroad(doc):
+    ab = doc["controlAbroad"]
+    assert [y["year"] for y in ab["years"]] == [2021, 2022, 2023, 2024] and ab["countriesYear"] == 2024 == doc["control"]["countriesYear"]
+    w = year(ab["years"], 2024)
+    assert (w["world"]["employed"], w["world"]["enterprises"]) == (7573889.0, 59571.0)
+    assert w["world"]["employed"] == w["intraEu"]["employed"] + w["extraEu"]["employed"]
+    assert w["world"]["enterprises"] == w["intraEu"]["enterprises"] + w["extraEu"]["enterprises"]
+    assert w["world"]["turnover"] == 2496815.86 and w["world"]["investment"] == 162964.94
+    top = ab["countries"]
+    assert [c["code"] for c in top][:3] == ["US", "IN", "DE"] and top[0]["employed"] == 815849.0 and top[2]["employed"] == 515421.0
+    assert top[0]["label"] == "États-Unis"
+    # the countries that control in France are all there, with the same codes and the same French names
+    names = {c["code"]: c["label"] for c in top}
+    assert all(names[c["code"]] == c["label"] for c in doc["control"]["countries"])
+    assert len(top) == 22 and {"IN", "BR", "PL", "MX", "MA", "RO", "CN_X_HK", "CA"} <= set(names)
+    assert not {"WRL_REST", "OFFSHO", "EUR", "AME", "ASI", "AFR", "INT_EU27_2020", "EXT_EU27_2020", "FR"} & set(names)
+    assert any("ne couvrent pas exactement les mêmes secteurs" in x and "S94" in x for x in doc["limits"])
+
+
+def _without_cell(raw, key, **at):
+    """The same answer with one value left out, as Eurostat does for a secret value."""
+    d = json.loads(raw[key].body)
+    pos = {dim: d["dimension"][dim]["category"]["index"][at[dim]] if dim in at else None for dim in d["id"]}
+    flat, stride = 0, 1
+    for dim, size in zip(reversed(d["id"]), reversed(d["size"])):
+        flat += (pos[dim] or 0) * stride
+        stride *= size
+    assert str(flat) in d["value"]
+    del d["value"][str(flat)]
+    return {**raw, key: inn.Fetched(json.dumps(d).encode(), raw[key].url, raw[key].date)}
+
+
+def test_a_secret_value_stays_null_never_zero(raw):
+    secret = _without_cell(raw, "es-ailleurs", indic_sbs="EMP_NR", partner="DE", time="2024")
+    doc = json.loads(ps.derive(secret, generated_at="2026-12-28T16:00:00Z"))
+    de = next(c for c in doc["controlAbroad"]["countries"] if c["code"] == "DE")
+    assert de["employed"] is None and de["enterprises"] == 4727.0 and de["label"] == "Allemagne"
+    assert doc["controlAbroad"]["countries"][-1]["code"] == "DE"  # no value: after all the others, not ranked as zero
+    assert 0.0 not in [v for c in doc["controlAbroad"]["countries"] for v in (c["enterprises"], c["employed"], c["turnover"], c["investment"])]
+    assert failed(doc) == set()
+    # a secret total is another matter: the page cannot do without it
+    with pytest.raises(RuntimeError, match="valeur absente"):
+        ps.derive(_without_cell(raw, "es-ailleurs", indic_sbs="EMP_NR", partner="WRL_REST", time="2024"), generated_at="2026-12-28T16:00:00Z")
+
+
+def test_the_old_published_file_has_no_field_and_still_passes(doc):
+    old = {k: v for k, v in doc.items() if k != "controlAbroad"}
+    assert failed(old) == set()
+
+
+def _why(doc, name):
+    return " ".join(d for n, ok, d in ps.verify(json.dumps(doc, ensure_ascii=False).encode(), TODAY) if n == f"possede:{name}" and not ok)
+
+
+def test_the_abroad_checks_catch_their_breaks(doc):
+    def broken(edit, name="ailleurs") -> str:
+        d = copy.deepcopy(doc)
+        edit(d)
+        return _why(d, name)
+
+    ab = lambda d: d["controlAbroad"]  # noqa: E731
+    # a total that does not add up: Union + hors Union ≠ monde
+    assert "≠ Union" in broken(lambda d: ab(d)["years"][-1]["extraEu"].update(employed=1.0))
+    assert "≠ Union" in broken(lambda d: ab(d)["years"][0]["intraEu"].update(turnover=5.0))
+    # fewer than three years
+    assert broken(lambda d: ab(d).update(years=ab(d)["years"][-2:]), "années")
+    # not the same last year as the foreign control
+    assert "celle du contrôle" in broken(lambda d: [ab(d)["years"][-1].update(year=2025), ab(d).update(countriesYear=2025)])
+    # a brutal fall of the world total (every part scaled, so the sum still holds)
+    def scale(d):
+        for g in ("world", "intraEu", "extraEu"):
+            ab(d)["years"][2][g]["employed"] *= 2
+    assert "chute" in broken(scale)
+    # a region among the countries, a country without its French name, a country of the control side missing
+    assert "regroupement" in broken(lambda d: ab(d)["countries"][-1].update(code="OFFSHO"))
+    assert "regroupement" in broken(lambda d: ab(d)["countries"][0].update(label="United States"))
+    assert "pays" in broken(lambda d: ab(d)["countries"].pop(0))
+    assert "pays" in broken(lambda d: ab(d)["countries"].reverse())
+    assert "plus d'emplois" in broken(lambda d: ab(d)["countries"][0].update(employed=9e9))
+    assert "négatif" in broken(lambda d: ab(d)["years"][0]["world"].update(investment=-1.0), "plage")
+    assert "absent" in broken(lambda d: ab(d)["years"][-1]["world"].update(employed=None))
+    assert "fraîcheur" in failed(doc, dt.date(2029, 1, 5))
+    assert "vocabulaire" in failed({**doc, "controlAbroad": {**ab(doc), "countries": [{**ab(doc)["countries"][0], "label": "une suspicion"}, *ab(doc)["countries"][1:]]}})
+
+
 # ─── What stops the run ────────────────────────────────────────────────────────
 
 def test_each_check_catches_its_break(doc):
@@ -142,7 +227,7 @@ def _without_values(raw, key):
     return {**raw, key: inn.Fetched(json.dumps(doc).encode(), raw[key].url, raw[key].date)}
 
 
-@pytest.mark.parametrize("key", ["es-bilans", "es-dividendes", "es-controle"])
+@pytest.mark.parametrize("key", ["es-bilans", "es-dividendes", "es-controle", "es-ailleurs"])
 def test_a_source_that_lost_its_values_stops(raw, key):
     with pytest.raises(RuntimeError):
         ps.derive(_without_values(raw, key), generated_at="2026-12-28T16:00:00Z")
@@ -152,6 +237,25 @@ def test_a_top_country_without_a_french_name_stops(raw, monkeypatch):
     monkeypatch.setattr(ps, "COUNTRIES", {k: v for k, v in ps.COUNTRIES.items() if k != "US"})
     with pytest.raises(RuntimeError, match="sans nom en français"):
         ps.derive(raw, generated_at="2026-12-28T16:00:00Z")
+
+
+def test_a_country_where_french_groups_work_without_a_french_name_stops(raw, monkeypatch):
+    monkeypatch.setattr(ps, "COUNTRIES", {k: v for k, v in ps.COUNTRIES.items() if k != "IN"})  # India: top 2 abroad, not among the controllers
+    with pytest.raises(RuntimeError, match=r"fats_out_part : pays sans nom en français : \['IN'\]"):
+        ps.derive(raw, generated_at="2026-12-28T16:00:00Z")
+
+
+def test_the_abroad_survey_ahead_of_the_other_waits(raw):
+    d = ps.control_abroad(raw, ["US", "DE"], 2023)
+    assert [y["year"] for y in d["years"]] == [2021, 2022, 2023] and d["countriesYear"] == 2023
+
+
+def test_the_abroad_survey_with_another_activity_breakdown_stops(raw):
+    d = json.loads(raw["es-ailleurs"].body)
+    d["dimension"]["nace_r2"]["category"]["index"] = {"C": 0}
+    d["dimension"]["nace_r2"]["category"]["label"] = {"C": "Manufacturing"}
+    with pytest.raises(RuntimeError, match="la forme du jeu a changé"):
+        ps.derive({**raw, "es-ailleurs": inn.Fetched(json.dumps(d).encode(), "u", None)}, generated_at="2026-12-28T16:00:00Z")
 
 
 def test_curated_file_is_strict(tmp_path):

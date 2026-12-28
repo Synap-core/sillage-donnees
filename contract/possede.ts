@@ -7,7 +7,7 @@
  * fails when they drift). Published in its own group, `possede`, under 1.5 MB.
  *
  * Sources: Eurostat (national financial accounts `nasa_10_f_bs`, national non-financial accounts `nasa_10_nf_tr`,
- * foreign control of enterprises `fats_ctrl`), CC BY 4.0; and figures read by hand from the Banque de France and the Insee
+ * foreign control of enterprises `fats_ctrl`, subsidiaries abroad of French groups `fats_out_part`), CC BY 4.0; and figures read by hand from the Banque de France and the Insee
  * (curated/possede-references.yaml), each with its page and date.
  *
  * Conventions
@@ -26,6 +26,11 @@
  * - `dividends` are the « revenus distribués des sociétés » (D42): dividends and withdrawals from the income of quasi-companies.
  * - `control` : enterprises (industry, construction, market services) by country of their ultimate controller; `foreign` =
  *   intra-EU + extra-EU. Series from 2021: the count of enterprises before and after 2021 is not comparable.
+ * - `controlAbroad` (optional: the file published before it existed has none) is the other way round, from `fats_out_part`:
+ *   the subsidiaries abroad of groups whose last controller is in France, by country where they are established. `world` is
+ *   the total (code `WRL_REST`), always = `intraEu` + `extraEu`. A secret value is `null`, never 0. `countries` = the countries
+ *   of `control.countries` plus the 15 with the most jobs abroad, in `countriesYear` (= the last year of `control`), most jobs
+ *   first, no region or offshore total. The survey does not cover exactly the same activities as `control` (see `limits`).
  * - `references` are figures read by hand; `missing` says what was looked for and not found.
  */
 
@@ -124,6 +129,33 @@ export interface PossedeControl {
   countriesYear: number;
 }
 
+export interface PossedeAbroadGroup {
+  /** `WRL_REST`, `INT_EU27_2020`, `EXT_EU27_2020` or a country code. */
+  code: string;
+  label: string;
+  /** Number of subsidiaries. */
+  enterprises: number | null;
+  employed: number | null;
+  /** Million euros. */
+  turnover: number | null;
+  /** Gross investment in tangible goods, million euros. */
+  investment: number | null;
+}
+
+export interface PossedeAbroadYear {
+  year: number;
+  world: PossedeAbroadGroup;
+  intraEu: PossedeAbroadGroup;
+  extraEu: PossedeAbroadGroup;
+}
+
+export interface PossedeControlAbroad {
+  years: PossedeAbroadYear[];
+  /** Latest year: countries of `control.countries` and the 15 where French groups employ the most, most jobs first. */
+  countries: PossedeAbroadGroup[];
+  countriesYear: number;
+}
+
 export interface PossedeReference {
   id: string;
   label: string;
@@ -168,6 +200,8 @@ export interface PossedeFile {
   issuers: PossedeHolding[];
   dividends: PossedeDividendYear[];
   control: PossedeControl;
+  /** Optional: absent from files published before this field existed. */
+  controlAbroad?: PossedeControlAbroad;
   references: PossedeReference[];
   /** CAC 40: share of capital held by non-residents, % at year end (Banque de France, Bulletin 267/4, graph. 1). */
   cac40Series: PossedeSeriesPoint[];
