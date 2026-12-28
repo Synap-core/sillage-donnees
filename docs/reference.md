@@ -89,10 +89,10 @@ les comptes (le contrôle), pas qui détient quelle part ; une raison d'absence 
 Un fichier qui n'a pas le nombre de lignes annoncé, ou dont les colonnes ont changé, arrête l'exécution ; la publication refuse de perdre plus
 de 5 % des liens. Chaque mercredi (`propriete.yml`), groupe `propriete`. Seconde source, à part : l'annuaire des entreprises dit quelle société DIRIGE une autre (président, gérant, associé : relation `dirigee-par`) ou y siège (`administree-par`) ; ce n'est pas la propriété du capital et ce n'est jamais mêlé aux liens de GLEIF ; aucun dirigeant personne physique n'est lu ni gardé. `propriete.json` dit aussi, entreprise par entreprise, si les deux sources nomment la même mère. Sur le Mac, ne lancez pas ce travail : il tourne sur GitHub.
 
-`uv run sillage possede` (environ une minute) interroge Eurostat (`nasa_10_f_bs`, `nasa_10_nf_tr`, `fats_ctrl`), lit
+`uv run sillage possede` (environ une minute) interroge Eurostat (`nasa_10_f_bs`, `nasa_10_nf_tr`, `fats_ctrl`, `fats_out_part`), lit
 `curated/possede-references.yaml` (chiffres de la Banque de France et de l'Insee saisis à la main, avec page et date) et écrit
 `out/pages/possede.json` (`contract/possede.ts`) : titres émis et part détenue par l'étranger, détenteurs par secteur, dividendes, entreprises sous
-contrôle étranger par pays. Contrôles : les détenteurs font le total, les dividendes bouclent, la forme des jeux est celle attendue.
+contrôle étranger par pays, et ce que les groupes français contrôlent à l'étranger (`controlAbroad`, champ facultatif : filiales, emplois, chiffre d'affaires, investissements, par année et par pays ; une valeur secrète reste vide). Contrôles : les détenteurs font le total, les dividendes bouclent, les filiales à l'étranger font le total Union + hors Union sur la même dernière année que le contrôle étranger sans chute brutale, la forme des jeux est celle attendue.
 Chaque mercredi (`possede.yml`), groupe `possede`. Les participations de l'État n'ont pas de source ouverte lisible par une machine : le fichier le dit.
 
 ## Aides à la presse (`sillage aides-presse`)

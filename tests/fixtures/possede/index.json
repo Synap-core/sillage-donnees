@@ -21,6 +21,13 @@
    "date": "2026-12-18",
    "sha256": "523222a2b71d689ada6cf879bb5ed0dce4970639be087a7b383e8af07114e99e",
    "bytes": 56469
+  },
+  "es-ailleurs": {
+   "file": "es-ailleurs.json",
+   "url": "https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/fats_out_part?format=JSON&lang=EN&geo=FR&nace_r2=B-S_X_O&indic_sbs=ENT_NR&indic_sbs=EMP_NR&indic_sbs=NETTUR_MEUR&indic_sbs=GRSINV_TNCA_MEUR",
+   "date": "2026-11-16",
+   "sha256": "2a0050e56a0d1e8d8c058a36bd9ad705d58417be74ba41ab4ac8cfaf53a4643c",
+   "bytes": 58484
   }
  }
 }

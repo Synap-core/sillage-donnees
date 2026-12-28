@@ -1061,11 +1061,11 @@ sources:
       - "Les dirigeants qui sont des personnes ne sont ni lus, ni gardés, ni publiés ; seules les sociétés au SIREN valide figurent."
       - "Les administrateurs et membres de conseil siègent, ils ne dirigent pas seuls : leurs liens sont à part (administree-par)."
   possede-eurostat:
-    name: "Eurostat, comptes nationaux : actions et parts de fonds par secteur (nasa_10_f_bs), revenus distribués (nasa_10_nf_tr), entreprises sous contrôle étranger (fats_ctrl)"
+    name: "Eurostat, comptes nationaux : actions et parts de fonds par secteur (nasa_10_f_bs), revenus distribués (nasa_10_nf_tr), entreprises sous contrôle étranger (fats_ctrl), filiales à l'étranger des groupes français (fats_out_part)"
     publisher: "Eurostat (données transmises par l'Insee et la Banque de France)"
     url: "https://ec.europa.eu/eurostat/databrowser/view/nasa_10_f_bs"
     licence: "CC BY 4.0"
-    cadence: "Annuelle pour les trois jeux ; les comptes financiers et non financiers sont aussi publiés chaque trimestre, la dernière année est provisoire"
+    cadence: "Annuelle pour les quatre jeux ; les comptes financiers et non financiers sont aussi publiés chaque trimestre, la dernière année est provisoire"
     optional: true
     fetch:
       kind: possede
@@ -1074,6 +1074,8 @@ sources:
       - "Les comptes ne disent pas qui possède quelle société : l'actif de chaque secteur mêle titres français et étrangers."
       - "La valeur des sociétés non cotées est estimée."
       - "Le contrôle étranger compte les entreprises de l'industrie, de la construction et des services marchands ; le nombre total d'entreprises n'est pas comparable avant et après 2021."
+      - "Les filiales à l'étranger des groupes français (fats_out_part) et le contrôle étranger en France (fats_ctrl) viennent de deux enquêtes dont les secteurs ne sont pas exactement les mêmes : la première couvre les sections B à N et P à S de la nomenclature d'activités, la seconde B à N et P à R et les divisions S95 et S96 (sans les organisations d'adhérents). Ni l'une ni l'autre n'écarte la finance."
+      - "Une valeur couverte par le secret statistique est absente, donc vide dans le fichier, jamais égale à zéro ; les pays n'additionnent pas tout à fait au total."
   possede-references:
     name: "Banque de France (Bulletin 267/4, CAC 40) et Insee (Focus n° 393, entreprises sous contrôle étranger), chiffres lus à la main"
     publisher: "Banque de France ; Insee"
