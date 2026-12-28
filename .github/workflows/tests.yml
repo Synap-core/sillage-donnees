@@ -27,6 +27,6 @@ jobs:
       - name: Nothing private in the tree (secrets, e-mails, local paths, addresses, pod identifiers)
         run: bash scripts/controle-fuite.sh .
       - name: Unit tests (frozen extracts of the sources, no network)
-        run: uv run pytest -q --durations=15
+        run: uv run --group embed pytest -q --durations=15   # embed: the topic matcher's tests need numpy
       - name: Every rule file is valid and says where its thresholds come from
         run: uv run --no-dev python -c "from sillage import pistes; r = pistes.load_rules(); print(len(r), 'rules:', ', '.join(x.id for x in r))"
