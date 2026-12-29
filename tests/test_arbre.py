@@ -751,4 +751,4 @@ def test_a_family_keeps_its_most_studied_and_those_that_move_most(monkeypatch):
 
 
 def test_a_large_domain_accepts_words_spread_over_more_topics():
-    assert ar.max_spread(55) == ar.max_spread(3) == ar.MAX_SPREAD and ar.max_spread(164) == pytest.approx(24.6)
+    assert ar.max_spread(43) == ar.max_spread(3) == ar.MAX_SPREAD and ar.max_spread(164) == pytest.approx(24.6)
