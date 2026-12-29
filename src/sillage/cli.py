@@ -144,8 +144,6 @@ def main(argv: list[str] | None = None) -> int:
         return 1 if failed else 0
 
     if args.cmd == "maison":
-        from pathlib import Path
-
         from . import maison
 
         contrats = maison.contrats_mod.FILE
@@ -179,8 +177,6 @@ def main(argv: list[str] | None = None) -> int:
             return 1
         return 0
     if args.cmd == "pistes":
-        from pathlib import Path
-
         from . import maison, pistes
 
         folder = Path(args.folder) if args.folder else maison.DIR

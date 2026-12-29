@@ -215,9 +215,13 @@ class OpenAlex(Recorder):
         self._miss(key)
         if self.cost > BUDGET_USD:
             raise Budget(f"OpenAlex : budget de {BUDGET_USD} $ dépassé ({self.cost:.4f} $), arrêt")
-        q = {**params, **({"api_key": self.key} if self.key else {})}
+        # The key travels in a header, never in the address: an address ends up in error messages, and this repository's logs are public.
+        headers = {"Authorization": f"Bearer {self.key}"} if self.key else {}
         for n in range(5):
-            r = self.client.get(f"{OPENALEX}/{path}", params=q)
+            r = self.client.get(f"{OPENALEX}/{path}", params=params, headers=headers)
+            wait = r.headers.get("retry-after", "") if r.status_code == 429 else ""
+            if wait.isdigit() and int(wait) > 900:  # the day's allowance is spent (it refills once a day): waiting two minutes changes nothing
+                raise Budget(f"OpenAlex : budget du jour épuisé, de nouveau disponible dans {int(wait) / 3600:.1f} h")
             if r.status_code in (429, 500, 502, 503, 504) and n < 4:
                 time.sleep(_retry_after(r, n))
                 continue

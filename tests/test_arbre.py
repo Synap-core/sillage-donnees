@@ -11,6 +11,7 @@ import datetime as dt
 import json
 import re
 
+import httpx
 import pytest
 from test_contract import _compare, _fields, _strip_comments
 
@@ -638,3 +639,28 @@ def test_a_snapshot_is_saved_and_read_back_as_it_was(tmp_path):
     with pytest.raises(RuntimeError, match="incomplet"):
         ar.load(tmp_path / "2026-12-29")
     assert ar.load(tmp_path / "2026-12-29", partial_ok=True)[3] == {}
+
+
+def test_a_spent_day_stops_at_once_and_the_key_never_enters_an_address(monkeypatch):
+    seen: list[httpx.Request] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(429, headers={"retry-after": "70561"})
+
+    monkeypatch.setattr(ar.time, "sleep", lambda s: pytest.fail(f"waited {s} s for a budget that refills tomorrow"))
+    with httpx.Client(transport=httpx.MockTransport(answer)) as c:
+        oa = ar.OpenAlex(None, c, key="cle-de-test")
+        with pytest.raises(ar.Budget, match="19.6 h"):
+            oa.ask("works", filter="x:1", per_page=1)
+    assert len(seen) == 1 and "cle-de-test" not in str(seen[0].url) and seen[0].headers["authorization"] == "Bearer cle-de-test"
+    assert "cle-de-test" not in json.dumps(oa.calls)
+
+
+def test_a_short_wait_is_still_waited_and_asked_again(monkeypatch):
+    waits: list[float] = []
+    monkeypatch.setattr(ar.time, "sleep", waits.append)
+    answers = iter([httpx.Response(429, headers={"retry-after": "7"}), httpx.Response(200, json={"meta": {"count": 3, "cost_usd": 0.0001}, "results": []})])
+    with httpx.Client(transport=httpx.MockTransport(lambda request: next(answers))) as c:
+        assert ar.OpenAlex(None, c).ask("works", filter="x:1", per_page=1)["count"] == 3
+    assert waits[0] == 7.0
