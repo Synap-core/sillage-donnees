@@ -38,6 +38,7 @@ import re
 import statistics
 import tempfile
 import time
+import traceback
 import unicodedata
 import zipfile
 from collections import Counter, defaultdict
@@ -278,10 +279,10 @@ class Wikidata(Recorder):
             ents = r.json().get("entities", {})
             for qid in chunk:
                 e = ents.get(qid, {})
-                cl = e.get("claims", {})
+                cl = (e.get("claims") or {})
                 ids_of = lambda p: [c["mainsnak"]["datavalue"]["value"]["id"] for c in cl.get(p, [])  # noqa: E731
                                     if c.get("mainsnak", {}).get("datavalue")]
-                lab = e.get("labels", {})
+                lab = (e.get("labels") or {})
                 self.calls[qid] = {"en": lab.get("en", {}).get("value"), "fr": lab.get("fr", {}).get("value"),
                                    "up": ids_of("P31") + ids_of("P279")}
             self._fresh(len(chunk))
@@ -328,10 +329,10 @@ class Wikidata(Recorder):
                                          "languages": "fr", "sitefilter": "frwiki", "format": "json"}).get("entities", {})
             for q in chunk:
                 e = ents.get(q, {})
-                title = e.get("sitelinks", {}).get("frwiki", {}).get("title")
-                image = next((c["mainsnak"]["datavalue"]["value"] for c in e.get("claims", {}).get("P18", [])
+                title = (e.get("sitelinks") or {}).get("frwiki", {}).get("title")
+                image = next((c["mainsnak"]["datavalue"]["value"] for c in (e.get("claims") or {}).get("P18", [])
                               if c.get("mainsnak", {}).get("datavalue") and c.get("rank") != "deprecated"), None)
-                self.calls[f"card:{q}"] = {"titre": title, "description": e.get("descriptions", {}).get("fr", {}).get("value"), "image": image}
+                self.calls[f"card:{q}"] = {"titre": title, "description": (e.get("descriptions") or {}).get("fr", {}).get("value"), "image": image}
 
     def by_title(self, names) -> None:
         """For words OpenAlex gives no item: the item of the English article with exactly that title (redirects followed), kept only when the
@@ -344,7 +345,7 @@ class Wikidata(Recorder):
             d = self._json("https://en.wikipedia.org/w/api.php", {"action": "query", "prop": "pageprops", "ppprop": "wikibase_item|disambiguation", "redirects": 1,
                                                                   "titles": "|".join(n[:1].upper() + n[1:] for n in chunk), "format": "json"}).get("query", {})
             step = {x["from"]: x["to"] for x in d.get("normalized", [])} | {x["from"]: x["to"] for x in d.get("redirects", [])}
-            page = {p.get("title"): p.get("pageprops", {}) for p in d.get("pages", {}).values()}
+            page = {p.get("title"): (p.get("pageprops") or {}) for p in d.get("pages", {}).values()}
             hit = {}
             for n in chunk:
                 t = n[:1].upper() + n[1:]
@@ -357,7 +358,7 @@ class Wikidata(Recorder):
                                          "languages": "en", "format": "json"}).get("entities", {}) if hit else {}
             for n in chunk:
                 e = ents.get(hit.get(n), {})
-                said = [e.get("labels", {}).get("en", {}).get("value", "")] + [a["value"] for a in e.get("aliases", {}).get("en", [])]
+                said = [(e.get("labels") or {}).get("en", {}).get("value", "")] + [a["value"] for a in (e.get("aliases") or {}).get("en", [])]
                 self.calls[f"en:{n}"] = hit[n] if n in hit and squash(n) in {squash(x) for x in said if x} else None
 
     def extracts(self, titles) -> None:
@@ -388,7 +389,7 @@ class Wikidata(Recorder):
             found = {}
             for page in d.get("pages", {}).values():
                 info = (page.get("imageinfo") or [{}])[0]
-                meta = info.get("extmetadata", {})
+                meta = info.get("extmetadata") or {}  # MediaWiki writes an empty map as []
                 found[back.get(page.get("title", ""), page.get("title", ""))] = {
                     "auteur": re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", meta.get("Artist", {}).get("value", ""))).strip() or None,
                     "licence": meta.get("LicenseShortName", {}).get("value") or None, "page": info.get("descriptionurl")}
@@ -982,7 +983,9 @@ def derive(oa: OpenAlex, wd: Wikidata, projects: list[list], stamps: dict, today
             continue
         try:
             built = build_theme(t, oa, wd, projects, today)
-        except (Budget, httpx.HTTPError, KeyError, RuntimeError) as exc:
+        except Exception as exc:  # whatever the surprise in an answer, one domain never takes the others down, and never the published page
+            if not isinstance(exc, (Budget, httpx.HTTPError, KeyError, RuntimeError)):
+                traceback.print_exc()  # a defect of ours, not a source that is down: the log shows where
             failed.append(exc)
             if t.slug not in previous:
                 notes.append(f"{t.slug} : pas calculé, rien de publié avant ({type(exc).__name__} : {str(exc)[:120]})")
