@@ -89,6 +89,8 @@ MIN_POINTS = 30
 BATCH = 10
 CALL_USD = 0.0001  # what OpenAlex bills a count, a group or a keyword call
 BUDGET_USD = 0.08  # OpenAlex without a key shares a free budget of about 0.10 dollar a day: stop far before
+BUDGET_KEY_USD = 0.40  # with a free key the day is 1 dollar: one run never takes it all
+MAX_OR = 100  # OpenAlex refuses (400) a filter with more values than this
 WIKIPEDIA_LICENCE = "CC BY-SA 4.0"
 
 RULES = [
@@ -150,7 +152,7 @@ class Budget(RuntimeError):
     pass
 
 
-BATCH_FILTER = re.compile(r"^(?P<tf>primary_topic\.id:[^,]*),keywords\.id:(?P<ids>[^,]*),publication_year:(?P<years>[\d-]+)(?:,(?P<extra>.*))?$")
+BATCH_FILTER = re.compile(r"^(?P<tf>primary_topic\.(?:subfield\.)?id:[^,]*),keywords\.id:(?P<ids>[^,]*),publication_year:(?P<years>[\d-]+)(?:,(?P<extra>.*))?$")
 
 
 def word_key(tf: str, years: str, extra: str, kid: str) -> str:
@@ -213,8 +215,9 @@ class OpenAlex(Recorder):
         if key in self.calls:
             return self.calls[key]
         self._miss(key)
-        if self.cost > BUDGET_USD:
-            raise Budget(f"OpenAlex : budget de {BUDGET_USD} $ dépassé ({self.cost:.4f} $), arrêt")
+        cap = BUDGET_KEY_USD if self.key else BUDGET_USD
+        if self.cost > cap:
+            raise Budget(f"OpenAlex : budget de {cap} $ dépassé ({self.cost:.4f} $), arrêt")
         # The key travels in a header, never in the address: an address ends up in error messages, and this repository's logs are public.
         headers = {"Authorization": f"Bearer {self.key}"} if self.key else {}
         for n in range(5):
@@ -474,6 +477,16 @@ def theme_topics(theme: Theme, oa: OpenAlex) -> dict[str, str]:
     return found
 
 
+def theme_filter(theme: Theme, topics: dict[str, str]) -> str:
+    """The studies of the domain, as one OpenAlex filter: its whole sub-fields when nothing is added or removed (three domains have more
+    topics than a filter may name), else its topics one by one."""
+    if theme.subfields and not theme.topics and not theme.dropped:
+        return "primary_topic.subfield.id:" + "|".join(str(i) for i, _ in sorted(theme.subfields))
+    if len(topics) > MAX_OR:
+        raise ValueError(f"{theme.slug} : {len(topics)} sujets nommés un par un, OpenAlex en accepte {MAX_OR}")
+    return "primary_topic.id:" + "|".join(sorted(topics))
+
+
 def candidate_words(topics: dict[str, str], oa: OpenAlex, years: tuple[int, int]) -> dict[str, Word]:
     words: dict[str, Word] = {}
     for tid in sorted(topics):
@@ -645,8 +658,10 @@ def report_rules(theme: Theme, words: dict[str, Word], points: list[dict], leads
         got: dict[str, int] = {}
         for i in range(0, len(ok), BATCH):
             chunk = ok[i : i + BATCH]
-            res = oa.groups(f"primary_topic.id:{'|'.join(sorted(wide))},keywords.id:{'|'.join(w.id for w in chunk)},publication_year:{span}")
-            got |= {k: v[1] for k, v in res.items()}
+            for j in range(0, len(wide), MAX_OR):  # a study has one primary topic: the parts add up
+                part = "|".join(sorted(wide)[j : j + MAX_OR])
+                for k, v in oa.groups(f"primary_topic.id:{part},keywords.id:{'|'.join(w.id for w in chunk)},publication_year:{span}").items():
+                    got[k] = got.get(k, 0) + v[1]
         enter = sorted(((got.get(w.id, 0), w.name) for w in ok if got.get(w.id, 0) >= MIN_WORK), reverse=True)
         print(f"REGLE-CANDIDATE A voisins ({', '.join(n for _, n in theme.neighbours)}) : {len(ok)} choses connues entre 30 et {MIN_WORK - 1} études, "
               f"{len(enter)} entreraient avec {MIN_WORK} études ou plus dans le domaine élargi : " + "; ".join(f"{n} ({c})" for c, n in enter), flush=True)
@@ -685,7 +700,7 @@ def build_theme(theme: Theme, oa: OpenAlex, wd: Wikidata, projects: list[list], 
             funnel["famille"].append(w.name)
     things = kept
     n_things = len(things)
-    tf = "primary_topic.id:" + "|".join(sorted(topics))
+    tf = theme_filter(theme, topics)
     yr = lambda y: f"publication_year:{y[0]}-{y[1]}"  # noqa: E731
     theme_now, theme_before = oa.count(f"{tf},{yr(now)}"), oa.count(f"{tf},{yr(before)}")
     theme_fr = oa.count(f"{tf},{yr(now)},authorships.countries:FR")
@@ -828,7 +843,10 @@ def build_theme(theme: Theme, oa: OpenAlex, wd: Wikidata, projects: list[list], 
     calls_tomorrow = (math.ceil(sum(1 for p in wait if p["travail"] is None) / BATCH) * 4 + sum(1 for p in wait if p["travail"] is None)
                       + sum(1 for p in wait if "age" in p["mesuresManquantes"]))
     if REPORT and live:
-        report_rules(theme, words, points, {g[0].id: g[0] for g in groups}, oa, wd, topics, now)
+        try:
+            report_rules(theme, words, points, {g[0].id: g[0] for g in groups}, oa, wd, topics, now)
+        except (Budget, httpx.HTTPError, KeyError) as exc:  # a report for the reader of the log: it never costs the page
+            print(f"REGLE-CANDIDATE non mesurée : {type(exc).__name__} : {str(exc)[:200]}", flush=True)
     funnel_out = [{"id": rid, "texte": text, "ecartes": len(funnel.get(rid, [])), "exemples": sorted(funnel.get(rid, []), key=lambda s: (len(s), s))[:6]}
                   for rid, text in RULES]
     return {
