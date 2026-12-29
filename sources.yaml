@@ -991,6 +991,71 @@ sources:
     limits:
       - "Montants prévus dans les contrats signés (contribution nette de l'Union), pas des paiements."
 
+  # Sillage · Innovation, l'arbre qui pousse tout seul. Aucune page ne lit `sillage collect` pour ces sources : `sillage arbre`
+  # les interroge (kind arbre), garde chaque réponse sous data/raw/arbre/<jour>/ et écrit out/pages/arbre.json.
+  # Licences et adresses vérifiées le 28/12/2026.
+  arbre-openalex:
+    name: "OpenAlex, sujets, mots-clés et comptes d'études par thème (arbre d'innovation)"
+    publisher: "OurResearch (OpenAlex)"
+    url: "https://openalex.org/"
+    licence: "CC0 (domaine public)"
+    cadence: "Continue (mise à jour hebdomadaire du catalogue) ; une année récente se complète pendant des mois"
+    optional: true
+    fetch:
+      kind: arbre
+      format: json
+    limits:
+      - "Les mots-clés sont attribués à chaque étude par un algorithme d'OpenAlex ; ils évoluent d'une version à l'autre."
+      - "Sans clé, l'interface partage un petit budget quotidien (environ 0,10 $) par adresse réseau : Sillage compte le coût renvoyé et s'arrête à 0,05 $ ; une clé gratuite peut être donnée par OPENALEX_API_KEY."
+  arbre-wikidata:
+    name: "Wikidata, classes des mots-clés, fiches, descriptions françaises et images (arbre d'innovation)"
+    publisher: "Wikimedia Foundation (Wikidata)"
+    url: "https://www.wikidata.org/"
+    licence: "CC0 (domaine public)"
+    cadence: "Continue (chacun peut modifier une fiche)"
+    optional: true
+    fetch:
+      kind: arbre
+      format: json
+    limits:
+      - "Les classes et les libellés sont modifiables par tous : une fiche peut être fausse ou lacunaire. Un nom sans libellé français reste en anglais, marqué à relire."
+  arbre-wikipedia:
+    name: "Wikipédia en français, titre et première phrase de l'article de chaque point (arbre d'innovation)"
+    publisher: "Wikimedia Foundation (Wikipédia en français)"
+    url: "https://fr.wikipedia.org/"
+    licence: "CC BY-SA 4.0 (texte des articles : le titre de l'article et l'adresse sont gardés avec chaque phrase reprise)"
+    cadence: "Continue (chacun peut modifier un article)"
+    optional: true
+    fetch:
+      kind: arbre
+      format: json
+    limits:
+      - "La première phrase est reprise telle quelle, avec l'adresse de l'article et sa licence ; elle peut changer ou être modifiée par n'importe qui."
+  arbre-commons:
+    name: "Wikimedia Commons, image libre de chaque point : nom du fichier, auteur et licence (arbre d'innovation)"
+    publisher: "Wikimedia Foundation (Wikimedia Commons)"
+    url: "https://commons.wikimedia.org/"
+    licence: "Variable selon l'image (CC0, CC BY, CC BY-SA, domaine public) : la licence et l'auteur de chaque image sont gardés avec elle"
+    cadence: "Continue"
+    optional: true
+    fetch:
+      kind: arbre
+      format: json
+    limits:
+      - "Sillage ne télécharge aucune image : il garde le nom du fichier, l'auteur, la licence et l'adresse de sa page."
+  arbre-cordis:
+    name: "CORDIS, projets de recherche Horizon Europe : stade et argent européen par mot (arbre d'innovation)"
+    publisher: "Office des publications de l'Union européenne (CORDIS)"
+    url: "https://cordis.europa.eu/"
+    licence: "CC BY 4.0"
+    cadence: "Mensuelle (archives régénérées chaque mois)"
+    optional: true
+    fetch:
+      kind: arbre
+      format: zip
+    limits:
+      - "Un projet est rattaché à un mot si son titre ou son résumé le contient : ce n'est pas l'argent dépensé pour la chose. Le stade vient du type de projet (idée : ERC et MSCA ; essai : RIA ; terrain : IA, EIC Accelerator, PCP)."
+
   # Sillage · Qui possède la France ? Aucune page ne lit `sillage collect` pour ces sources : `sillage propriete` lit les trois copies
   # complètes de GLEIF (data/raw/propriete/<jour>/), `sillage possede` interroge Eurostat (data/raw/possede/<jour>/) et lit
   # curated/possede-references.yaml. Adresses et licences vérifiées le 28/12/2026.

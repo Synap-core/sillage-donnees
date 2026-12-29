@@ -10,7 +10,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
-from sillage import aides_presse, carte, check, cli, communes, economie, innovation, pages, pays, possede, propriete, publish, votes
+from sillage import aides_presse, arbre, carte, check, cli, communes, economie, innovation, pages, pays, possede, propriete, publish, votes
 from sillage.medias import historique
 
 TOKEN = "vercel_blob_rw_fakestore_notasecret"
@@ -107,6 +107,8 @@ def store(monkeypatch, tmp_path):
     monkeypatch.setattr(aides_presse, "verify", lambda body: [("aides-presse:fake", b"bad" not in body, "")])
     monkeypatch.setattr(innovation, "FILE", tmp_path / "innovation-mesures.json")
     monkeypatch.setattr(innovation, "verify", lambda body: [("innovation:fake", b"bad" not in body, "")])
+    monkeypatch.setattr(arbre, "FILE", tmp_path / "arbre.json")
+    monkeypatch.setattr(arbre, "verify", lambda body: [("arbre:fake", b"bad" not in body, "")])
     monkeypatch.setattr(propriete, "FILE", tmp_path / "propriete.json")
     monkeypatch.setattr(propriete, "verify", lambda body: [("propriete:fake", b"bad" not in body, "")])
     monkeypatch.setattr(possede, "FILE", tmp_path / "possede.json")
@@ -140,7 +142,7 @@ def write_page(root, name: str, n: int = 100, day: str = "2026-12-20", **extra):
     doc = {"generatedAt": f"{day}T00:00:00Z", "decisions": {"total": n}, "holdings": {"premises": 1000},
            "spread": {"articles": n}, "coverage": {"series": 60, "points": 75 * n, "days": n, "articles": 10 * n, "measures": 17, "tracked": n, "linked": n // 2,
                     "perimeter": {"frLinks": 10 * n, "frEntities": 10 * n}, "years": n // 10, "holdings": n, "references": n},
-           "counts": {"titleRows": n, "groupRows": n}} | extra
+           "counts": {"titleRows": n, "groupRows": n}, "couverture": {"themesRemplis": 1, "points": n}} | extra
     (root / f"{name}.json").write_text(json.dumps(doc))
 
 

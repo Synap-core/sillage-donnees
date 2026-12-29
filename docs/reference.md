@@ -79,6 +79,22 @@ garde chaque réponse sous `data/raw/innovation/<jour>/` et écrit `out/pages/in
 et la recherche en général. `--offline` relit le dernier instantané. Une source qui ne répond pas ou un contrôle qui échoue arrête
 l'exécution sans rien écrire. Groupe de publication à part (`publish --only innovation-mesures`), chaque semaine (`innovation.yml`).
 
+## L'arbre d'innovation qui pousse tout seul (`sillage arbre`)
+
+`uv run sillage arbre` écrit `out/pages/arbre.json` (`contract/arbre.ts`) : pour chaque thème rempli, des points (une matière, une technique, un
+procédé : seulement une chose qui a un article dans Wikipédia en français, dont le titre sert de nom), leurs familles (la classe Wikidata relue la plus proche), leurs liens, une explication sourcée,
+une image libre (nom du fichier, auteur, licence ; jamais téléchargée) et des mesures séparées (travail, élan, portée, part de la France, âge, argent européen, stade).
+Une mesure non comptée reste vide (`aMesurer`), jamais devinée ; `prochainAppel` dit ce que coûterait le comptage. Aucun but n'est
+choisi par nous et aucune IA n'intervient : le seul choix humain est `curated/arbre-themes.yaml` (les sous-domaines OpenAlex de chaque thème et quelques classes
+Wikidata). Les règles sont écrites dans `src/sillage/arbre.py`, publiées dans la page (`regles`, avec le nombre de mots écartés par chacune)
+et chaque thème dit combien de mots sont candidats, sont des choses, deviennent des points. Les huit domaines sont choisis dans `curated/arbre-themes.yaml` ; un domaine non encore calculé le dit (`absent`), un domaine calculé porte sa date (`calculeLe`). Une chose présente dans deux domaines (même fiche Wikidata) liste ses `domaines`.
+
+Sources : OpenAlex (CC0, sujets, mots-clés, comptes d'études), Wikidata (CC0, classes, fiches, descriptions), Wikipédia en français (CC BY-SA 4.0, titres et premières phrases), Wikimedia Commons (licence de chaque image), CORDIS Horizon Europe (CC BY 4.0, stade et argent).
+Chaque réponse est gardée sous `data/raw/arbre/<jour>/` ; `--offline` relit le dernier instantané, `--reuse` ne demande que les réponses qui manquent, `--no-openalex` ne demande rien à OpenAlex (Wikidata, Wikipédia et Commons restent permis).
+OpenAlex sans clé partage un budget gratuit d'environ 0,10 $ par jour et par adresse réseau : Sillage lit le coût renvoyé, s'arrête à 0,05 $
+et enregistre ce qu'il a obtenu (un thème coûte environ 0,02 $) ; `OPENALEX_API_KEY` donne la clé gratuite d'un compte déjà existant.
+Groupe de publication à part (`publish --only arbre`). `arbre.yml` refait UN domaine par jour (deux le dimanche), car le budget gratuit d'OpenAlex est par adresse et par jour : `--theme <domaine>` ne refait que lui, `--previous store` garde les autres tels que publiés. Un domaine qui ne peut pas être fini (budget de 0,08 $, source en panne) ou qui sortirait avec moins de 70 % des points publiés garde sa version publiée (lignes NOTE du journal). Lancement à la main : `workflow_dispatch` avec un domaine et `dry_run` (vrai par défaut) ; le résultat est dans l'artefact `arbre-<numéro>`.
+
 ## Qui possède la France ? (`sillage propriete` et `sillage possede`)
 
 `uv run sillage propriete` lit les trois copies complètes de GLEIF (entités, liens de consolidation, raisons d'absence de lien ; CC0 ; environ
@@ -111,7 +127,7 @@ Groupe de publication à part (`publish --only aides-presse`) : un fichier annue
 
 ```sh
 uv run sillage publish --dry-run            # vérifie et compare, n'écrit rien
-uv run sillage publish [--only economie|aggregates|radar|medias|votes|pays|aides-presse|communes|carte|innovation-mesures|propriete|possede|medias-historique]
+uv run sillage publish [--only economie|aggregates|radar|medias|votes|pays|aides-presse|communes|carte|innovation-mesures|arbre|propriete|possede|medias-historique]
 ```
 `publish` refuse aussi de remplacer un fichier publié plus récent que le fichier local (`--allow-older`), et, pour les
 agrégats, une source de `meta.json` absente ou avec plus de 5 % de lignes en moins (`--allow-shrink`).
