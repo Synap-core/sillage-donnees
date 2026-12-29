@@ -35,6 +35,7 @@ import io
 import json
 import math
 import re
+import statistics
 import tempfile
 import time
 import unicodedata
@@ -69,7 +70,8 @@ Result = tuple[str, bool, str]
 WINDOW = 3  # the last three full years: the current year is incomplete and is never compared
 GAP = 5  # the comparison years are the same three, five years earlier
 MIN_WORK = 100  # studies of the theme that carry the word, in the window (counted topic by topic: a floor)
-MAX_SPREAD = 8.0  # effective number of topics (exp of the entropy) above which a word is general
+MAX_SPREAD = 8.0  # effective number of topics (exp of the entropy) above which a word is general...
+SPREAD_SHARE = 0.15  # ... or this share of the theme's topics when it has many: rice is studied in 20 of the 164 topics of agriculture
 MAX_DEPTH = 3  # steps up the Wikidata classes (a process is accepted at one step only: deeper, Wikidata calls data processing a manufacturing process)
 SUB_OVERLAP = 0.5  # a point that is a direct subclass of another, with this share of its studies in common, is only another name
 LINK_LIFT = 4.0  # joint studies / expected joint studies
@@ -83,7 +85,9 @@ REPORT = False  # `--mesure-regles`: the log says what each candidate rule would
 SERIES_FROM = 2010  # the yearly counts of a point start here, for the small curve of its card
 EXPLAIN_MAX = 200
 EXPLAIN_MIN_WORDS = 5  # a Wikidata description shorter than this says too little
-PER_FAMILY = 8  # the most studied points of each family; with the families of the theme, never more than MAX_POINTS
+PER_FAMILY = 8  # points of each family; with the families of the theme, never more than MAX_POINTS
+TOP_STUDIED = 4  # ... of which the most studied; the other places go to those that move most, so that hemp is not hidden by plywood
+REFERENCE_MIN = 10  # things with a momentum needed to say how the ordinary thing of the domain moves
 FAMILY_DEPTH = 4  # steps up the Wikidata classes to find the family
 MIN_POINTS = 30
 BATCH = 10
@@ -97,7 +101,7 @@ WIKIPEDIA_LICENCE = "CC BY-SA 4.0"
 
 RULES = [
     ("assez-etudie", f"Au moins {MIN_WORK} études du thème portent le mot sur les trois dernières années pleines (le nombre d'études DANS le thème, pas la part du mot qui est dans le thème : un mot courant est étudié ailleurs aussi)."),
-    ("pas-general", f"Le mot n'est pas dispersé sur beaucoup de sujets sans rapport (au plus {MAX_SPREAD:g} sujets « équivalents »)."),
+    ("pas-general", f"Le mot n'est pas dispersé sur beaucoup de sujets sans rapport (au plus {MAX_SPREAD:g} sujets « équivalents », ou {int(SPREAD_SHARE * 100)} % des sujets d'un grand domaine)."),
     ("est-une-chose", "Wikidata range le mot parmi les classes relues du domaine (une matière, un procédé, une machine, une technique...), "
                       f"à {MAX_DEPTH} niveaux au plus, et parmi aucune des classes écartées (une maladie, une pollution...)."),
     ("article-francais", "La fiche Wikidata du mot a un article dans Wikipédia en français : cela dit que la chose est connue et donne son nom et son explication. "
@@ -106,7 +110,7 @@ RULES = [
     ("famille", "Le mot entre dans une des grandes familles relues du domaine : la classe Wikidata la plus proche décide. Sinon il est écarté."),
     ("doublons", "Les doublons sont fusionnés : même fiche Wikidata, même nom au pluriel ou avec un tiret près, ou une sous-classe directe de l'autre "
                  f"avec plus de {int(SUB_OVERLAP * 100)} % d'études communes (quand les deux ont été comptés). L'autre nom devient « aussi appelé »."),
-    ("plafond", f"Chaque famille garde ses {PER_FAMILY} points les plus étudiés, pour que toutes restent visibles et que le thème ne dépasse pas {MAX_POINTS} points."),
+    ("plafond", f"Chaque famille garde {PER_FAMILY} points au plus : les {TOP_STUDIED} plus étudiés, puis ceux dont la part grandit le plus, pour que toutes restent visibles et que le thème ne dépasse pas {MAX_POINTS} points."),
     ("etudie-ailleurs", f"Une chose sort du domaine si moins de {int(WORLD_SHARE * 100)} % de ses études mondiales y sont ET si elle a moins de {ALONE_LINKS} liens "
                         "avec les autres points : elle est étudiée surtout ailleurs, et presque sans rapport avec le reste."),
 ]
@@ -357,11 +361,12 @@ class Wikidata(Recorder):
                 self.calls[f"en:{n}"] = hit[n] if n in hit and squash(n) in {squash(x) for x in said if x} else None
 
     def extracts(self, titles) -> None:
-        """The first sentence of each French article (CC BY-SA 4.0)."""
+        """The first sentences of each French article (CC BY-SA 4.0): Wikipedia cuts after `subsp.`, inside a parenthesis, so three are asked and
+        `first_sentence` keeps the first real one."""
         todo = sorted({t for t in titles if t and f"wp:{t}" not in self.calls})
         for i in range(0, len(todo), 20):
             chunk = todo[i : i + 20]
-            d = self._json("https://fr.wikipedia.org/w/api.php", {"action": "query", "prop": "extracts", "exintro": 1, "explaintext": 1, "exsentences": 1,
+            d = self._json("https://fr.wikipedia.org/w/api.php", {"action": "query", "prop": "extracts", "exintro": 1, "explaintext": 1, "exsentences": 3,
                                                                   "exlimit": 20, "redirects": 1, "titles": "|".join(chunk), "format": "json"}).get("query", {})
             back = {x["to"]: x["from"] for x in d.get("redirects", [])} | {x["to"]: x["from"] for x in d.get("normalized", [])}
             found = {}
@@ -494,6 +499,10 @@ def spread(topics: dict[str, int]) -> float:
     return math.exp(-sum(c / tot * math.log(c / tot) for c in topics.values())) if tot else 0.0
 
 
+def max_spread(n_topics: int) -> float:
+    return max(MAX_SPREAD, SPREAD_SHARE * n_topics)
+
+
 def theme_topics(theme: Theme, oa: OpenAlex) -> dict[str, str]:
     found: dict[str, str] = {}
     for sid, _ in theme.subfields:
@@ -545,6 +554,25 @@ def wiki_url(title: str) -> str:
     return "https://fr.wikipedia.org/wiki/" + quote(title.replace(" ", "_"), safe="_(),'!:")
 
 
+ABBREVIATIONS = re.compile(r"(?:\b(?:subsp|ssp|var|spp?|cv|env|ex|cf|etc|al|St|Ste|fl|syn|c\.-à-d|p|vol|no)|\b[A-Z])\.$")
+
+
+def first_sentence(text: str | None) -> str | None:
+    """The first sentence, once the parentheses are gone: a full stop after an abbreviation or an initial does not end it.
+    A text left with an open parenthesis was cut in the middle: what follows it is dropped, and a stump says nothing."""
+    if not text:
+        return None
+    for _ in range(4):
+        text = re.sub(r"\s+\([^()]*\)", "", text)
+    for m in re.finditer(r"\.(?=\s+[A-ZÀ-Þ«]|\s*$)", text):
+        if not ABBREVIATIONS.search(text[: m.end()]) and text[: m.end()].count("(") == text[: m.end()].count(")"):
+            return text[: m.end()]
+    if text.count("(") > text.count(")"):
+        text = text[: text.rindex("(")].strip()
+        return text if len(text.split()) >= 6 else None
+    return text
+
+
 def short_text(text: str | None, limit: int = EXPLAIN_MAX) -> str | None:
     """An explanation in plain text: no parenthesis (pronunciations, dates), one line, at most `limit` characters, cut at a word."""
     if not text:
@@ -574,10 +602,11 @@ def pick_things(words: dict[str, Word], theme: Theme, oa: OpenAlex, wd: Wikidata
     """Rules 1 to 4: from the candidate words to the things that have a French article."""
     classes, banned = dict(theme.classes), set(theme.banned)
     first = []
+    widest = max_spread(len({t for w in words.values() for t in w.topics}))
     for w in sorted(words.values(), key=lambda x: x.id):
         if w.work < min_work:
             funnel["assez-etudie"].append(w.name)
-        elif spread(w.topics) > MAX_SPREAD:
+        elif spread(w.topics) > widest:
             funnel["pas-general"].append(w.name)
         else:
             first.append(w)
@@ -696,7 +725,7 @@ def report_rules(theme: Theme, words: dict[str, Word], points: list[dict], leads
     B: a point leaves when its studies in the domain are under a share of all its studies in the world over the same years."""
     span = f"{now[0]}-{now[1]}"
     print(f"REGLE-CANDIDATE [{theme.slug}] mesure sur les années {span} ; la page n'est pas changée", flush=True)
-    near = {k: w for k, w in words.items() if 30 <= w.work < MIN_WORK and spread(w.topics) <= MAX_SPREAD}
+    near = {k: w for k, w in words.items() if 30 <= w.work < MIN_WORK and spread(w.topics) <= max_spread(len(topics))}
     if theme.neighbours and near:
         wide = dict(topics)
         for sid, _ in theme.neighbours:
@@ -772,20 +801,8 @@ def build_theme(theme: Theme, oa: OpenAlex, wd: Wikidata, projects: list[list], 
             co[g[0].id] = {k: n for k, _, n in c["groups"] if k != g[0].id}
     groups = merge_sub(groups, wd, co, counts)
     groups.sort(key=lambda g: (-g[0].work, g[0].id))
-    seen: Counter[str] = Counter()
-    capped = []
-    for g in groups:
-        seen[family[g[0].id]] += 1
-        if seen[family[g[0].id]] <= PER_FAMILY and len(capped) < MAX_POINTS:
-            capped.append(g)
-        else:
-            funnel["plafond"].append(g[0].name)
-    groups = capped
-    funnel["doublons"] = [x.name for g in groups for x in g[1:]]
-    ids = sorted(g[0].id for g in groups)
-
     # Measures: the snapshot's, else asked when the run may ask, else null with `aMesurer`.
-    def many(extra: str, years: tuple[int, int]) -> dict[str, int | None]:
+    def many(extra: str, years: tuple[int, int], ids: list[str]) -> dict[str, int | None]:
         tail = f",{extra}" if extra else ""
         span = f"{years[0]}-{years[1]}"
         need = [k for k in ids if word_key(tf, span, extra, k) not in oa.calls]
@@ -797,8 +814,30 @@ def build_theme(theme: Theme, oa: OpenAlex, wd: Wikidata, projects: list[list], 
                     oa.calls[word_key(tf, span, extra, k)] = got[k][1] if k in got else oa.count(f"{tf},keywords.id:{k},publication_year:{span}{tail}")
         return {k: oa.calls.get(word_key(tf, span, extra, k)) for k in ids}
 
-    c_now, c_before = many("", now), many("", before)
-    c_fr, c_top = many("authorships.countries:FR", now), many("citation_normalized_percentile.is_in_top_10_percent:true", now)
+    # Momentum: how the share of a thing moved, against how the ordinary thing of the domain moved (the median of all of them, `repere`).
+    # Without it, a domain whose newest studies carry fewer keywords (agriculture: 0.6) would say that everything slows down.
+    every = sorted(g[0].id for g in groups)
+    c_now, c_before = many("", now, every), many("", before, every)
+    raw = {i: (c_now[i] / theme_now) / (c_before[i] / theme_before) for i in every
+           if c_now[i] is not None and c_before[i] is not None and c_before[i] >= MIN_MOMENTUM_BASE and theme_before}
+    reference = round(statistics.median(raw.values()), 3) if len(raw) >= REFERENCE_MIN else 1.0
+    momentum_of = {i: round(r / reference, 2) for i, r in raw.items()} if reference else {}
+
+    by_family: dict[str, list[list[Word]]] = defaultdict(list)
+    for g in groups:  # already the most studied first
+        by_family[family[g[0].id]].append(g)
+    chosen: set[str] = set()
+    for members in by_family.values():
+        rest = sorted(members[TOP_STUDIED:], key=lambda g: (-momentum_of.get(g[0].id, 0), -g[0].work, g[0].id))
+        chosen |= {g[0].id for g in (members[:TOP_STUDIED] + rest)[:PER_FAMILY]}
+    kept_groups = [g for g in groups if g[0].id in chosen][:MAX_POINTS]
+    kept_ids = {g[0].id for g in kept_groups}
+    funnel["plafond"] = [g[0].name for g in groups if g[0].id not in kept_ids]
+    groups = kept_groups
+    funnel["doublons"] = [x.name for g in groups for x in g[1:]]
+    ids = sorted(kept_ids)
+
+    c_fr, c_top = many("authorships.countries:FR", now, ids), many("citation_normalized_percentile.is_in_top_10_percent:true", now, ids)
     years_of: dict[str, dict[int, int] | None] = {}
     for i in ids:
         params = {"filter": f"{tf},keywords.id:{i}", "group_by": "publication_year", "per_page": 200}
@@ -823,10 +862,8 @@ def build_theme(theme: Theme, oa: OpenAlex, wd: Wikidata, projects: list[list], 
         portee = round(c_top[lead.id] / n_now, 3) if c_top[lead.id] is not None and n_now else None
         age = age_of(years_of[lead.id], now[1], n_now) if years_of[lead.id] else None
         missing = [m_ for m_, v in (("travail", n_now), ("avant", n_before), ("france", c_fr[lead.id]), ("portee", portee), ("age", age), ("annees", years_of[lead.id])) if v is None]
-        momentum = None
-        if n_now is not None and n_before is not None and n_before >= MIN_MOMENTUM_BASE and theme_before:
-            momentum = round((n_now / theme_now) / (n_before / theme_before), 2)
-        text = short_text(wd.calls.get(f"wp:{card['titre']}"))
+        momentum = momentum_of.get(lead.id)
+        text = short_text(first_sentence(wd.calls.get(f"wp:{card['titre']}")))
         if lead.id in described:
             expl = {"texte": short_text(described[lead.id]), "source": "Wikidata", "url": f"https://www.wikidata.org/wiki/{lead.qid}", "licence": "CC0"}
         else:
@@ -906,7 +943,7 @@ def build_theme(theme: Theme, oa: OpenAlex, wd: Wikidata, projects: list[list], 
     return {
         "slug": theme.slug, "titre": theme.title, "question": theme.question, "rempli": True,
         "sousDomaines": [{"id": str(i), "nom": n} for i, n in theme.subfields], "sujets": len(topics),
-        "etudes": {"travail": theme_now, "avant": theme_before, "france": theme_fr, "partFrance": round(theme_fr / theme_now, 3),
+        "etudes": {"travail": theme_now, "avant": theme_before, "france": theme_fr, "partFrance": round(theme_fr / theme_now, 3), "repere": reference,
                    "top10": round(theme_top / theme_now, 3)},
         "mots": {"candidats": n_words, "choses": n_things, "points": len(points)},
         "regles": funnel_out, "familles": families, "points": points, "liens": shown,

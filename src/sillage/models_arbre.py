@@ -38,6 +38,7 @@ class ArbreStudies(Model):
     avant: int
     france: int
     partFrance: float
+    repere: float
     top10: float
 
 
