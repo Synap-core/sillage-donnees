@@ -90,21 +90,25 @@ BATCH = 10
 CALL_USD = 0.0001  # what OpenAlex bills a count, a group or a keyword call
 BUDGET_USD = 0.08  # OpenAlex without a key shares a free budget of about 0.10 dollar a day: stop far before
 BUDGET_KEY_USD = 0.40  # with a free key the day is 1 dollar: one run never takes it all
+WORLD_SHARE = 0.20  # under this share of its studies in the domain, a thing is studied mostly elsewhere
+ALONE_LINKS = 2  # ... and with fewer links than this to the other points, it leaves the domain
 MAX_OR = 100  # OpenAlex refuses (400) a filter with more values than this
 WIKIPEDIA_LICENCE = "CC BY-SA 4.0"
 
 RULES = [
     ("assez-etudie", f"Au moins {MIN_WORK} études du thème portent le mot sur les trois dernières années pleines (le nombre d'études DANS le thème, pas la part du mot qui est dans le thème : un mot courant est étudié ailleurs aussi)."),
     ("pas-general", f"Le mot n'est pas dispersé sur beaucoup de sujets sans rapport (au plus {MAX_SPREAD:g} sujets « équivalents »)."),
-    ("est-une-chose", "Wikidata dit que c'est une matière, une substance, un polymère, un matériau de construction, un bois, une roche, un minéral, "
-                      "une fibre (trois niveaux au plus) ou un procédé de fabrication (un niveau), et ni une maladie, ni un médicament, ni une pollution, ni un élément chimique seul."),
+    ("est-une-chose", "Wikidata range le mot parmi les classes relues du domaine (une matière, un procédé, une machine, une technique...), "
+                      f"à {MAX_DEPTH} niveaux au plus, et parmi aucune des classes écartées (une maladie, une pollution...)."),
     ("article-francais", "La fiche Wikidata du mot a un article dans Wikipédia en français : cela dit que la chose est connue et donne son nom et son explication. "
+                         "Quand OpenAlex ne donne pas de fiche, on prend celle de l'article anglais du même titre, si elle porte aussi ce nom (jamais une page d'homonymes). "
                          "Un mot sans fiche, ou sans article français, est écarté."),
-    ("famille", "Le mot entre dans une des grandes familles relues du thème (bois, terre et pierre, béton et ciment, fibres végétales, plastique d'origine végétale, "
-                "plastique issu du pétrole, composite, procédé, déchet réutilisé, matériau de construction) : la classe Wikidata la plus proche décide. Sinon il est écarté."),
+    ("famille", "Le mot entre dans une des grandes familles relues du domaine : la classe Wikidata la plus proche décide. Sinon il est écarté."),
     ("doublons", "Les doublons sont fusionnés : même fiche Wikidata, même nom au pluriel ou avec un tiret près, ou une sous-classe directe de l'autre "
                  f"avec plus de {int(SUB_OVERLAP * 100)} % d'études communes (quand les deux ont été comptés). L'autre nom devient « aussi appelé »."),
     ("plafond", f"Chaque famille garde ses {PER_FAMILY} points les plus étudiés, pour que toutes restent visibles et que le thème ne dépasse pas {MAX_POINTS} points."),
+    ("etudie-ailleurs", f"Une chose sort du domaine si moins de {int(WORLD_SHARE * 100)} % de ses études mondiales y sont ET si elle a moins de {ALONE_LINKS} liens "
+                        "avec les autres points : elle est étudiée surtout ailleurs, et presque sans rapport avec le reste."),
 ]
 
 # ─── Themes ────────────────────────────────────────────────────────────────────
@@ -324,6 +328,33 @@ class Wikidata(Recorder):
                 image = next((c["mainsnak"]["datavalue"]["value"] for c in e.get("claims", {}).get("P18", [])
                               if c.get("mainsnak", {}).get("datavalue") and c.get("rank") != "deprecated"), None)
                 self.calls[f"card:{q}"] = {"titre": title, "description": e.get("descriptions", {}).get("fr", {}).get("value"), "image": image}
+
+    def by_title(self, names) -> None:
+        """For words OpenAlex gives no item: the item of the English article with exactly that title (redirects followed), kept only when the
+        item itself carries the word as its label or an alias. A page of homonyms gives nothing: `lime` stays unknown, `hydrated lime` is found."""
+        todo = sorted({n for n in names if n and f"en:{n}" not in self.calls})
+        if self.client is None:
+            return  # an older snapshot: the word stays without an item, as before
+        for i in range(0, len(todo), 50):
+            chunk = todo[i : i + 50]
+            d = self._json("https://en.wikipedia.org/w/api.php", {"action": "query", "prop": "pageprops", "ppprop": "wikibase_item|disambiguation", "redirects": 1,
+                                                                  "titles": "|".join(n[:1].upper() + n[1:] for n in chunk), "format": "json"}).get("query", {})
+            step = {x["from"]: x["to"] for x in d.get("normalized", [])} | {x["from"]: x["to"] for x in d.get("redirects", [])}
+            page = {p.get("title"): p.get("pageprops", {}) for p in d.get("pages", {}).values()}
+            hit = {}
+            for n in chunk:
+                t = n[:1].upper() + n[1:]
+                for _ in range(3):
+                    t = step.get(t, t)
+                props = page.get(t, {})
+                if props.get("wikibase_item") and "disambiguation" not in props:
+                    hit[n] = props["wikibase_item"]
+            ents = self._json(WIKIDATA, {"action": "wbgetentities", "ids": "|".join(sorted(set(hit.values()))), "props": "labels|aliases",
+                                         "languages": "en", "format": "json"}).get("entities", {}) if hit else {}
+            for n in chunk:
+                e = ents.get(hit.get(n), {})
+                said = [e.get("labels", {}).get("en", {}).get("value", "")] + [a["value"] for a in e.get("aliases", {}).get("en", [])]
+                self.calls[f"en:{n}"] = hit[n] if n in hit and squash(n) in {squash(x) for x in said if x} else None
 
     def extracts(self, titles) -> None:
         """The first sentence of each French article (CC BY-SA 4.0)."""
@@ -551,6 +582,9 @@ def pick_things(words: dict[str, Word], theme: Theme, oa: OpenAlex, wd: Wikidata
         else:
             first.append(w)
     read_keywords({w.id: w for w in first}, oa)
+    wd.by_title({w.name for w in first if not w.qid})
+    for w in first:
+        w.qid = w.qid or wd.calls.get(f"en:{w.name}")
     with_item = [w for w in first if w.qid]
     funnel["article-francais"] += [w.name for w in first if not w.qid]  # no Wikidata item: nothing to say it is known
     wd.climb({w.qid for w in with_item}, MAX_DEPTH)
@@ -640,6 +674,21 @@ def age_of(by_year: dict[int, int], last_full: int, work: int | None) -> int | N
     return next((y for y in sorted(by_year) if y <= last_full and by_year[y] >= AGE_SHARE * volume), None)
 
 
+def world_counts(ids: list[str], oa: OpenAlex, now: tuple[int, int]) -> dict[str, int]:
+    """Studies in the world over the window, every domain together. Each answer also lists the words studied alongside: only the words asked count.
+    A word missing from its answer, or never asked (offline), is simply not known."""
+    ids = sorted(ids)
+    out: dict[str, int] = {}
+    for i in range(0, len(ids), BATCH):
+        chunk = ids[i : i + BATCH]
+        try:
+            res = oa.groups(f"keywords.id:{'|'.join(chunk)},publication_year:{now[0]}-{now[1]}")
+        except KeyError:
+            continue
+        out |= {k: v[1] for k, v in res.items() if k in chunk}
+    return out
+
+
 def report_rules(theme: Theme, words: dict[str, Word], points: list[dict], leads: dict[str, Word], oa: OpenAlex, wd: Wikidata,
                  topics: dict[str, str], now: tuple[int, int]) -> None:
     """Candidate rules, measured and only logged (`--mesure-regles`): what each would let in and out of THIS domain, with names.
@@ -661,18 +710,15 @@ def report_rules(theme: Theme, words: dict[str, Word], points: list[dict], leads
             for j in range(0, len(wide), MAX_OR):  # a study has one primary topic: the parts add up
                 part = "|".join(sorted(wide)[j : j + MAX_OR])
                 for k, v in oa.groups(f"primary_topic.id:{part},keywords.id:{'|'.join(w.id for w in chunk)},publication_year:{span}").items():
-                    got[k] = got.get(k, 0) + v[1]
+                    if k in {w.id for w in chunk}:  # the answer also lists the words studied alongside
+                        got[k] = got.get(k, 0) + v[1]
         enter = sorted(((got.get(w.id, 0), w.name) for w in ok if got.get(w.id, 0) >= MIN_WORK), reverse=True)
         print(f"REGLE-CANDIDATE A voisins ({', '.join(n for _, n in theme.neighbours)}) : {len(ok)} choses connues entre 30 et {MIN_WORK - 1} études, "
               f"{len(enter)} entreraient avec {MIN_WORK} études ou plus dans le domaine élargi : " + "; ".join(f"{n} ({c})" for c, n in enter), flush=True)
         print("REGLE-CANDIDATE A écartées restantes : " + "; ".join(w.name for w in ok if got.get(w.id, 0) < MIN_WORK), flush=True)
     else:
         print("REGLE-CANDIDATE A voisins : pas de `sous_domaines_voisins` dans le fichier relu ou aucun mot proche du seuil", flush=True)
-    ids = sorted(leads)
-    total: dict[str, int] = {}
-    for i in range(0, len(ids), BATCH):
-        res = oa.groups(f"keywords.id:{'|'.join(ids[i : i + BATCH])},publication_year:{span}")
-        total |= {k: v[1] for k, v in res.items()}
+    total = world_counts(list(leads), oa, now)
     shares = sorted(((p["travail"] / total[p["id"]], p["nom"], p["travail"], total[p["id"]]) for p in points if p["travail"] and total.get(p["id"])))
     print("REGLE-CANDIDATE B part du domaine (études du domaine / études dans le monde, mêmes années), du plus bas au plus haut : "
           + "; ".join(f"{n} {sh:.0%} ({a}/{b})" for sh, n, a, b in shares), flush=True)
@@ -809,6 +855,8 @@ def build_theme(theme: Theme, oa: OpenAlex, wd: Wikidata, projects: list[list], 
         })
     by_id = {p["id"]: p for p in points}
 
+    world = world_counts(list(by_id), oa, now)
+
     # Links: the points that were counted together with their neighbours (ratio to the expected number).
     links = []
     for a, b in combinations(sorted(by_id), 2):
@@ -824,6 +872,12 @@ def build_theme(theme: Theme, oa: OpenAlex, wd: Wikidata, projects: list[list], 
     for lk in sorted(links, key=lambda x: (-x["rapport"], -x["ensemble"], x["a"], x["b"])):
         degree[lk["a"]].append(lk)
         degree[lk["b"]].append(lk)
+    # Studied mostly elsewhere AND tied to almost nothing here: out. A material everybody studies (clay, hemp) has links and stays.
+    away = {i for i, p in by_id.items() if world.get(i) and p["travail"] and p["travail"] / world[i] < WORLD_SHARE and len(degree[i]) < ALONE_LINKS}
+    funnel["etudie-ailleurs"] = [g[0].name for g in groups if g[0].id in away]
+    points = [p for p in points if p["id"] not in away]
+    by_id = {p["id"]: p for p in points}
+    links = [lk for lk in links if lk["a"] in by_id and lk["b"] in by_id]
     keep = {id(lk) for p in by_id for lk in degree[p][:LINKS_PER_POINT]}
     shown = [lk for lk in links if id(lk) in keep]
 
