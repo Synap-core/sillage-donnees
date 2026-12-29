@@ -377,7 +377,7 @@ def test_the_themes_file_is_the_only_human_choice_and_names_eight_themes():
 
 def test_the_published_rules_are_the_rules_of_the_code():
     text = " ".join(t for _, t in ar.RULES)
-    for number in (ar.MIN_WORK, ar.PER_FAMILY, ar.MAX_POINTS, int(ar.SUB_OVERLAP * 100)):
+    for number in (ar.MIN_WORK, ar.PER_FAMILY, ar.MAX_POINTS, int(ar.SUB_OVERLAP * 100), int(ar.WORLD_SHARE * 100), ar.ALONE_LINKS):
         assert str(number) in text
     assert f"{ar.MAX_SPREAD:g}" in text
 
@@ -690,3 +690,46 @@ def test_a_key_opens_a_larger_budget_and_still_has_a_ceiling():
         keyed.cost = ar.BUDGET_KEY_USD + 0.01
         with pytest.raises(ar.Budget):
             keyed.ask("works", filter="x:2", per_page=1)
+
+
+def test_a_word_without_an_item_takes_the_article_of_its_exact_title_only_when_the_item_says_that_name():
+    pages = {"Calcium hydroxide": {"wikibase_item": "Q182849"}, "Mudbrick": {"wikibase_item": "Q2090236"}, "Lime": {"wikibase_item": "Q352803", "disambiguation": ""}}
+    said = {"Q182849": ("calcium hydroxide", ["slaked lime", "hydrated lime"]), "Q2090236": ("mudbrick", ["mud-brick"])}
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        if request.url.host == "en.wikipedia.org":
+            return httpx.Response(200, json={"query": {"redirects": [{"from": "Hydrated lime", "to": "Calcium hydroxide"}, {"from": "Clay brick", "to": "Mudbrick"}],
+                                                       "pages": {str(n): {"title": t, "pageprops": p} for n, (t, p) in enumerate(pages.items())} | {"-1": {"title": "Wheat straw", "missing": ""}}}})
+        assert "Q352803" not in str(request.url)  # a page of homonyms is not even looked up
+        return httpx.Response(200, json={"entities": {q: {"labels": {"en": {"value": n}}, "aliases": {"en": [{"value": a} for a in al]}} for q, (n, al) in said.items()}})
+
+    with httpx.Client(transport=httpx.MockTransport(answer)) as c:
+        wd = ar.Wikidata(None, c)
+        wd.pause = 0
+        wd.by_title({"hydrated lime", "clay brick", "lime", "wheat straw"})
+    assert {k: v for k, v in wd.calls.items()} == {"en:hydrated lime": "Q182849", "en:clay brick": None, "en:lime": None, "en:wheat straw": None}
+
+
+def test_world_counts_keep_only_the_words_asked(monkeypatch):
+    """Each answer also lists the words studied alongside: read as totals, they gave shares over 100 %."""
+    monkeypatch.setattr(ar, "BATCH", 1)
+    oa = ar.OpenAlex(None, None)
+    monkeypatch.setattr(oa, "groups", lambda flt: {"a": ("a", 900), "b": ("b", 7)} if "id:a," in flt else {"b": ("b", 500), "a": ("a", 7)})
+    assert ar.world_counts(["b", "a"], oa, (2023, 2025)) == {"a": 900, "b": 500}
+
+
+def test_a_thing_studied_elsewhere_leaves_only_when_nothing_ties_it_here(monkeypatch):
+    def run(tied: bool):
+        oa, wd, projects, themes = _world()
+        real = ar.world_counts
+        monkeypatch.setattr(ar, "world_counts", lambda ids, o, now: {k: n * (10 if k == "w03" else 1) for k, n in real(ids, o, now).items()})
+        monkeypatch.setattr(ar, "ALONE_LINKS", 2 if tied else 999)  # w03 has links in this world: with 999, no number of links is enough
+        monkeypatch.setattr(ar, "PER_FAMILY", 10)
+        t = materials(json.loads(ar.derive(oa, wd, projects, {}, TODAY, "2026-12-28T04:41:00Z", themes, only=ONLY)))
+        monkeypatch.setattr(ar, "world_counts", real)
+        return {p["id"] for p in t["points"]}, {x for lk in t["liens"] for x in (lk["a"], lk["b"])}, next(r for r in t["regles"] if r["id"] == "etudie-ailleurs")
+
+    kept, _, rule = run(tied=True)
+    assert "w03" in kept and rule["ecartes"] == 0
+    left, linked, rule = run(tied=False)
+    assert "w03" not in left and "w03" not in linked and rule["ecartes"] == 1 and rule["exemples"] == ["thing 03"] and len(left) == N_WORDS - 1
