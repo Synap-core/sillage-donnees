@@ -664,3 +664,29 @@ def test_a_short_wait_is_still_waited_and_asked_again(monkeypatch):
     with httpx.Client(transport=httpx.MockTransport(lambda request: next(answers))) as c:
         assert ar.OpenAlex(None, c).ask("works", filter="x:1", per_page=1)["count"] == 3
     assert waits[0] == 7.0
+
+
+def test_no_filter_names_more_values_than_openalex_accepts():
+    many = {f"T{i}": "x" for i in range(ar.MAX_OR + 1)}
+    for t in ar.load_themes():
+        whole = not t.topics and not t.dropped
+        if whole:  # a domain made of whole sub-fields is asked by its sub-fields, however many topics they hold
+            assert ar.theme_filter(t, many) == "primary_topic.subfield.id:" + "|".join(str(i) for i, _ in sorted(t.subfields))
+        else:
+            assert ar.theme_filter(t, {"T2": "b", "T1": "a"}) == "primary_topic.id:T1|T2"
+            with pytest.raises(ValueError, match="OpenAlex en accepte"):
+                ar.theme_filter(t, many)
+    hit = ar.BATCH_FILTER.match("primary_topic.subfield.id:1702|1707,keywords.id:a|b,publication_year:2023-2025")
+    assert hit and hit["tf"] == "primary_topic.subfield.id:1702|1707" and hit["ids"] == "a|b"
+
+
+def test_a_key_opens_a_larger_budget_and_still_has_a_ceiling():
+    with httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(200, json={"meta": {"count": 1, "cost_usd": 0.0001}, "results": []}))) as c:
+        keyed, bare = ar.OpenAlex(None, c, key="cle-de-test"), ar.OpenAlex(None, c)
+        keyed.cost = bare.cost = ar.BUDGET_USD + 0.01
+        assert keyed.ask("works", filter="x:1", per_page=1)["count"] == 1
+        with pytest.raises(ar.Budget):
+            bare.ask("works", filter="x:1", per_page=1)
+        keyed.cost = ar.BUDGET_KEY_USD + 0.01
+        with pytest.raises(ar.Budget):
+            keyed.ask("works", filter="x:2", per_page=1)
