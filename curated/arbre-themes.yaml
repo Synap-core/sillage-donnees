@@ -13,6 +13,8 @@
 # - classes       : classes Wikidata qui disent « ceci est une chose du thème » (matière, procédé). Un mot n'est un point que s'il
 #                   descend d'une de ces classes, à trois niveaux au plus (un seul pour un procédé : plus haut, Wikidata range le traitement de données sous « procédé de fabrication »). Les classes d'exclusion écartent ce qui n'est pas une
 #                   chose à comparer (maladie, médicament, pollution).
+#                   Une classe très vaste (« processus », « technologie ») se met avec `niveaux: 1` (un seul pas) ; la page d'homonymie de Wikimédia est exclue partout.
+#                   Le nom (`nom`) est le libellé français de la fiche Wikidata, vérifié ; un commentaire dit quand Wikidata n'en a pas.
 themes:
   - slug: alimentation-et-agriculture
     titre: "Alimentation et agriculture"
@@ -28,24 +30,46 @@ themes:
       - {id: Q4886, nom: "cultivar"}
       - {id: Q12117, nom: "céréale"}
       - {id: Q11004, nom: "légume"}
-      - {id: Q3314483, nom: "fruit"}
+      - {id: Q3314483, nom: "fruit comestible"}
       - {id: Q103459, nom: "bétail"}
       - {id: Q16000047, nom: "machinisme agricole"}
-      - {id: Q11453, nom: "irrigation"}
+      - {id: Q11453, nom: "irrigation agricole"}
       - {id: Q83323, nom: "engrais"}
       - {id: Q185716, nom: "fumier"}
       - {id: Q131656, nom: "pesticide"}
+      - {id: Q11992872, nom: "plante utile", niveaux: 1}
+      - {id: Q16951286, nom: "agriculture en environnement contrôlé"}
+      - {id: Q2739133, nom: "polyculture"}
+      - {id: Q56395513, nom: "système d'exploitation agricole"}
+      - {id: Q121288968, nom: "méthode agricole"}  # pas de libellé français dans Wikidata
+      - {id: Q25450409, nom: "activité agricole", niveaux: 1}  # pas de libellé français dans Wikidata
+      - {id: Q188989, nom: "aquaculture"}
+      - {id: Q5687161, nom: "branche de l'agriculture", niveaux: 1}
+      - {id: Q10990, nom: "viande", niveaux: 1}
+      - {id: Q2842710, nom: "amendement des sols"}
+      - {id: Q2306047, nom: "lutte contre les ravageurs"}
+      - {id: Q212254, nom: "compost"}
+      - {id: Q211439, nom: "fourrage"}
+      - {id: Q2095, nom: "nourriture"}
+      - {id: Q1799072, nom: "méthode", niveaux: 1}
+      - {id: Q2695280, nom: "technique", niveaux: 1}
+      - {id: Q39546, nom: "outil", niveaux: 1}
+      - {id: Q214609, nom: "matériau", niveaux: 1}
     classes_exclues:
       - {id: Q12136, nom: "maladie"}
-      - {id: Q574376, nom: "impact de l'humain sur l'environnement"}
+      - {id: Q574376, nom: "impact humain sur l'environnement"}
+      - {id: Q4167410, nom: "page d'homonymie de Wikimédia"}
     familles:
       - {id: cereales, nom: "Céréales", classes: [Q12117]}
       - {id: legumes, nom: "Légumes et fruits", classes: [Q11004, Q3314483]}
-      - {id: cultures, nom: "Autres cultures", classes: [Q235352, Q4886]}
-      - {id: elevage, nom: "Élevage", classes: [Q103459]}
-      - {id: machines, nom: "Machines agricoles", classes: [Q16000047]}
+      - {id: plantes, nom: "Autres plantes cultivées", classes: [Q235352, Q4886, Q11992872]}
+      - {id: elevage, nom: "Élevage et aquaculture", classes: [Q103459, Q188989, Q5687161]}
+      - {id: machines, nom: "Machines agricoles", classes: [Q16000047, Q39546]}
       - {id: irrigation, nom: "Irrigation", classes: [Q11453]}
-      - {id: engrais, nom: "Engrais et traitements", classes: [Q83323, Q185716, Q131656]}
+      - {id: engrais, nom: "Engrais et protection", classes: [Q83323, Q185716, Q131656, Q2306047, Q212254, Q2842710, Q214609]}
+      - {id: horssol, nom: "Cultures hors-sol", classes: [Q16951286]}
+      - {id: methodes, nom: "Méthodes de culture", classes: [Q56395513, Q2739133, Q121288968, Q25450409, Q1799072, Q2695280]}
+      - {id: aliments, nom: "Aliments", classes: [Q2095, Q10990, Q211439]}
   - slug: calcul-et-intelligence-artificielle
     titre: "Calcul et intelligence artificielle"
     question: "Quelles techniques de calcul et d'intelligence artificielle progressent ? Algorithmes, réseaux de neurones, logiciels, données, robots, capteurs."
@@ -67,17 +91,37 @@ themes:
       - {id: Q11012, nom: "robot"}
       - {id: Q167676, nom: "capteur"}
       - {id: Q1301371, nom: "réseau informatique"}
+      - {id: Q117349475, nom: "type de modèle d'intelligence artificielle", niveaux: 1}
+      - {id: Q123370638, nom: "branche de l'informatique", niveaux: 1}
+      - {id: Q30642, nom: "traitement automatique des langues", niveaux: 1}
+      - {id: Q12525525, nom: "calcul informatique", niveaux: 1}
+      - {id: Q180634, nom: "calcul distribué", niveaux: 1}
+      - {id: Q241317, nom: "plateforme informatique", niveaux: 1}
+      - {id: Q1668024, nom: "service Internet", niveaux: 1}
+      - {id: Q11253473, nom: "appareil intelligent", niveaux: 1}
+      - {id: Q1751850, nom: "instrument d'optique", niveaux: 1}
+      - {id: Q2674461, nom: "génération de réseau mobile", niveaux: 1}
+      - {id: Q1120057, nom: "système cyber-physique", niveaux: 1}
+      - {id: Q2297769, nom: "agent logiciel", niveaux: 1}
+      - {id: Q8789, nom: "cryptographie", niveaux: 1}
+      - {id: Q2067937, nom: "arborescence", niveaux: 1}
+      - {id: Q120281892, nom: "type de modèle statistique", niveaux: 1}
+      - {id: Q188267, nom: "paradigme de programmation", niveaux: 1}
+      - {id: Q124996351, nom: "type de processeur", niveaux: 1}
     classes_exclues:
       - {id: Q12136, nom: "maladie"}
+      - {id: Q4167410, nom: "page d'homonymie de Wikimédia"}
     familles:
       - {id: neurones, nom: "Réseaux de neurones", classes: [Q192776]}
-      - {id: apprentissage, nom: "Apprentissage automatique", classes: [Q2539]}
-      - {id: algorithmes, nom: "Algorithmes", classes: [Q8366]}
-      - {id: logiciels, nom: "Logiciels", classes: [Q7397, Q9143]}
+      - {id: apprentissage, nom: "Apprentissage automatique", classes: [Q2539, Q117349475, Q120281892, Q197536]}
+      - {id: algorithmes, nom: "Algorithmes", classes: [Q8366, Q2067937]}
+      - {id: langage, nom: "Langage et vision", classes: [Q844240, Q30642]}
+      - {id: logiciels, nom: "Logiciels", classes: [Q7397, Q9143, Q2297769, Q188267]}
       - {id: donnees, nom: "Bases de données", classes: [Q8513]}
-      - {id: robots, nom: "Robots", classes: [Q11012]}
-      - {id: capteurs, nom: "Capteurs", classes: [Q167676]}
-      - {id: reseaux, nom: "Réseaux", classes: [Q1301371]}
+      - {id: robots, nom: "Robots et capteurs", classes: [Q11012, Q167676, Q1751850]}
+      - {id: reseaux, nom: "Réseaux et nuage", classes: [Q1301371, Q2674461, Q180634, Q241317, Q1668024, Q11253473]}
+      - {id: materiel, nom: "Matériel et systèmes", classes: [Q124996351, Q12525525, Q1120057]}
+      - {id: securite, nom: "Cryptographie", classes: [Q8789]}
   - slug: eau-climat-et-ressources
     titre: "Eau, climat et ressources"
     question: "Comment garder l'eau propre, réduire les déchets et capter le carbone ? Traitement de l'eau, recyclage, dépollution, captage du carbone."
@@ -87,24 +131,42 @@ themes:
       - {id: 2311, nom: "Waste Management and Disposal"}
       - {id: 2310, nom: "Pollution"}
     classes:
-      - {id: Q1058719, nom: "traitement de l'eau"}
+      - {id: Q1058719, nom: "traitement primaire de l'eau"}
       - {id: Q190873, nom: "dessalement"}
-      - {id: Q20127660, nom: "épuration des eaux usées"}
-      - {id: Q221275, nom: "traitement des eaux usées"}
-      - {id: Q11453, nom: "irrigation"}
+      - {id: Q20127660, nom: "traitement des eaux usées"}
+      - {id: Q221275, nom: "épuration des eaux"}
+      - {id: Q11453, nom: "irrigation agricole"}
       - {id: Q132580, nom: "recyclage"}
       - {id: Q180388, nom: "gestion des déchets"}
       - {id: Q2019586, nom: "dépollution"}
-      - {id: Q41491, nom: "captage du carbone"}
+      - {id: Q41491, nom: "capture et stockage du carbone"}
+      - {id: Q244772, nom: "filtration"}
+      - {id: Q898987, nom: "procédé de séparation", niveaux: 2}
+      - {id: Q17008689, nom: "décontamination"}
+      - {id: Q864699, nom: "bioréacteur"}
+      - {id: Q736556, nom: "filtre", niveaux: 1}
+      - {id: Q15242449, nom: "station de traitement des eaux usées", niveaux: 1}
+      - {id: Q2996394, nom: "procédé biologique", niveaux: 1}
+      - {id: Q36534, nom: "réaction chimique", niveaux: 1}
+      - {id: Q10843872, nom: "procédé", niveaux: 1}
+      - {id: Q283180, nom: "phytoremédiation"}
+      - {id: Q898533, nom: "sorption", niveaux: 1}
+      - {id: Q1751537, nom: "séparation membranaire", niveaux: 1}
+      - {id: Q37305821, nom: "traitement des déchets"}
+      - {id: Q111752858, nom: "processus physico-chimique", niveaux: 1}
+      - {id: Q212254, nom: "compost"}
     classes_exclues:
       - {id: Q12136, nom: "maladie"}
+      - {id: Q4167410, nom: "page d'homonymie de Wikimédia"}
     familles:
-      - {id: eau, nom: "Traitement de l'eau", classes: [Q1058719, Q190873, Q20127660, Q221275]}
+      - {id: eau, nom: "Traitement de l'eau", classes: [Q1058719, Q190873, Q20127660, Q221275, Q15242449]}
+      - {id: filtration, nom: "Filtration et séparation", classes: [Q244772, Q898987, Q898533, Q736556, Q1751537]}
       - {id: irrigation, nom: "Irrigation", classes: [Q11453]}
       - {id: recyclage, nom: "Recyclage", classes: [Q132580]}
-      - {id: dechets, nom: "Gestion des déchets", classes: [Q180388]}
-      - {id: depollution, nom: "Dépollution", classes: [Q2019586]}
+      - {id: dechets, nom: "Gestion des déchets", classes: [Q180388, Q37305821, Q212254]}
+      - {id: depollution, nom: "Dépollution", classes: [Q2019586, Q17008689, Q283180]}
       - {id: carbone, nom: "Captage du carbone", classes: [Q41491]}
+      - {id: procedes, nom: "Procédés chimiques et biologiques", classes: [Q2996394, Q36534, Q111752858, Q10843872, Q864699]}
   - slug: habitat-et-construction
     titre: "Habitat et construction"
     question: "Comment construire et chauffer des logements sobres ? Isolation, chaleur, structures, bâtiments. Les matériaux sont dans le domaine Matériaux et chimie."
@@ -116,19 +178,44 @@ themes:
       - {id: Q41176, nom: "bâtiment"}
       - {id: Q131313, nom: "pompe à chaleur"}
       - {id: Q918306, nom: "isolation thermique"}
-      - {id: Q1269650, nom: "isolant thermique"}
+      - {id: Q1269650, nom: "matériau isolant thermique"}
       - {id: Q16110223, nom: "produit de construction"}
       - {id: Q206615, nom: "matériau de construction"}
-      - {id: Q1408288, nom: "procédé de fabrication"}
+      - {id: Q1408288, nom: "procédé de fabrication", niveaux: 1}
+      - {id: Q1318897, nom: "isolant thermique"}
+      - {id: Q811979, nom: "structure architecturale", niveaux: 1}
+      - {id: Q391414, nom: "élément d'architecture", niveaux: 1}
+      - {id: Q18142, nom: "immeuble de grande hauteur"}
+      - {id: Q811430, nom: "structure construite", niveaux: 1}
+      - {id: Q83180, nom: "toit", niveaux: 1}
+      - {id: Q1428108, nom: "ventilation des locaux"}
+      - {id: Q811936, nom: "méthode de construction"}
+      - {id: Q5567362, nom: "vitrerie"}
+      - {id: Q42948, nom: "mur", niveaux: 1}
+      - {id: Q189124, nom: "échangeur de chaleur", niveaux: 1}
+      - {id: Q17320256, nom: "processus physique", niveaux: 1}
+      - {id: Q2429341, nom: "chauffage", niveaux: 1}
+      - {id: Q27098513, nom: "chauffage de l'eau"}
+      - {id: Q203789, nom: "poêle", niveaux: 1}
+      - {id: Q3195517, nom: "chaudière"}
+      - {id: Q183061, nom: "façade", niveaux: 1}
+      - {id: Q28942342, nom: "isolation", niveaux: 1}
+      - {id: Q12493, nom: "dôme", niveaux: 1}
+      - {id: Q10843872, nom: "procédé", niveaux: 1}
+      - {id: Q1420440, nom: "puits climatique"}
     classes_exclues:
       - {id: Q12136, nom: "maladie"}
       - {id: Q58734, nom: "pollution"}
+      - {id: Q4167410, nom: "page d'homonymie de Wikimédia"}
     familles:
-      - {id: isolation, nom: "Isolation", classes: [Q918306, Q1269650]}
-      - {id: chaleur, nom: "Chauffage et froid", classes: [Q131313]}
-      - {id: batiments, nom: "Bâtiments", classes: [Q41176]}
+      - {id: isolation, nom: "Isolation", classes: [Q918306, Q1269650, Q1318897, Q28942342]}
+      - {id: chaleur, nom: "Chauffage et froid", classes: [Q131313, Q2429341, Q27098513, Q203789, Q3195517, Q17320256]}
+      - {id: ventilation, nom: "Ventilation et air", classes: [Q1428108, Q189124, Q1420440]}
+      - {id: batiments, nom: "Bâtiments", classes: [Q41176, Q18142]}
+      - {id: structures, nom: "Structures", classes: [Q811979, Q811430, Q12493]}
+      - {id: enveloppe, nom: "Murs, toits et fenêtres", classes: [Q391414, Q42948, Q183061, Q83180, Q5567362]}
       - {id: produits, nom: "Produits de construction", classes: [Q16110223, Q206615]}
-      - {id: procedes, nom: "Techniques de construction", classes: [Q1408288]}
+      - {id: procedes, nom: "Techniques de construction", classes: [Q1408288, Q811936, Q10843872]}
   - slug: materiaux-et-chimie
     titre: "Matériaux et chimie"
     question: "De quoi peut-on remplacer le plastique, le béton ou la chaux ? Chanvre, terre, bois, fibres végétales, bioplastiques, ciments bas carbone, composites."
@@ -164,42 +251,42 @@ themes:
     classes:
       - {id: Q79529, nom: "substance chimique"}
       - {id: Q81163, nom: "polymère"}
-      - {id: Q11474, nom: "plastique"}
+      - {id: Q11474, nom: "matière plastique"}
       - {id: Q181790, nom: "matériau composite"}
       - {id: Q206615, nom: "matériau de construction"}
       - {id: Q16110223, nom: "produit de construction"}
       - {id: Q1317763, nom: "bois d'ingénierie"}
-      - {id: Q1370714, nom: "bois de structure"}
-      - {id: Q9380081, nom: "produit du bois"}
+      - {id: Q1370714, nom: "bois d’œuvre"}
+      - {id: Q9380081, nom: "produit du bois"}  # pas de libellé français dans Wikidata
       - {id: Q287, nom: "bois"}
-      - {id: Q354757, nom: "bois d'œuvre"}
-      - {id: Q1147096, nom: "plante à fibres"}
+      - {id: Q354757, nom: "bois"}
+      - {id: Q1147096, nom: "plantes à fibres"}
       - {id: Q20026824, nom: "fibre végétale"}
       - {id: Q161, nom: "fibre"}
       - {id: Q28969364, nom: "matériel végétal", niveaux: 1}
-      - {id: Q137424905, nom: "type de matériau", niveaux: 1}
+      - {id: Q137424905, nom: "type de matériau", niveaux: 1}  # pas de libellé français dans Wikidata
       - {id: Q7946, nom: "minéral"}
       - {id: Q8063, nom: "roche"}
       - {id: Q1408288, nom: "procédé de fabrication", niveaux: 1}
-      - {id: Q1408286, nom: "procédé de production", niveaux: 1}
+      - {id: Q1408286, nom: "processus de production", niveaux: 1}
     classes_exclues:
       - {id: Q12136, nom: "maladie"}
-      - {id: Q8386, nom: "médicament"}
-      - {id: Q12140, nom: "produit pharmaceutique"}
-      - {id: Q28885102, nom: "substance pharmaceutique"}
-      - {id: Q574376, nom: "impact de l'humain sur l'environnement"}
+      - {id: Q8386, nom: "drogue"}
+      - {id: Q12140, nom: "médicament"}
+      - {id: Q28885102, nom: "produit pharmaceutique"}
+      - {id: Q574376, nom: "impact humain sur l'environnement"}
       - {id: Q58734, nom: "pollution"}
       - {id: Q11344, nom: "élément chimique"}
     familles:
       # La famille d'un point est la première classe de cette liste que sa fiche Wikidata atteint, la plus proche d'abord ;
       # à égalité, l'ordre de la liste. Sans classe trouvée, le mot est écarté.
-      - {id: bois, nom: "Bois et dérivés", classes: [Q287, Q1317763, Q9380081, Q5469189, Q1370714, Q354757]}
-      - {id: terre, nom: "Terre, pierre et chaux", classes: [Q42302, Q8063, Q22731, Q7946, Q40089, Q189566, Q45621]}
+      - {id: bois, nom: "Bois et dérivés", classes: [Q287, Q1317763, Q9380081, Q5469189, Q1370714, Q354757, Q1493054]}
+      - {id: terre, nom: "Terre, pierre et chaux", classes: [Q42302, Q8063, Q22731, Q7946, Q40089, Q189566, Q45621, Q2925618, Q1363009, Q2925636, Q54802]}
       - {id: beton, nom: "Béton et ciment", classes: [Q22657, Q45190, Q863583, Q2468248]}
       - {id: fibres, nom: "Fibres végétales", classes: [Q20026824, Q1147096, Q1192049, Q1269339, Q28969364]}
       - {id: bio, nom: "Plastiques végétaux ou biodégradables", classes: [Q413458, Q864487, Q57305881, Q4119016, Q422649, Q134219, Q80294]}
       - {id: composite, nom: "Matériau composite", classes: [Q181790]}
-      - {id: petrole, nom: "Plastique issu du pétrole", classes: [Q11474, Q380677, Q145205]}
+      - {id: petrole, nom: "Plastique issu du pétrole", classes: [Q11474, Q380677, Q145205, Q910212]}
       - {id: polymere, nom: "Autres polymères", classes: [Q81163, Q60575243]}
       - {id: procede, nom: "Procédé de fabrication", classes: [Q1408288, Q1408286]}
       - {id: dechet, nom: "Déchet réutilisé", classes: [Q45701, Q1128255, Q903495, Q2267412, Q37328535]}
@@ -218,17 +305,30 @@ themes:
       - {id: Q40218, nom: "véhicule spatial"}
       - {id: Q11436, nom: "aéronef"}
       - {id: Q41291, nom: "fusée"}
-      - {id: Q267298, nom: "batterie"}
+      - {id: Q267298, nom: "pile électrique"}
+      - {id: Q16858238, nom: "catégorie de trains", niveaux: 1}
+      - {id: Q3491904, nom: "transport urbain par rail", niveaux: 1}
+      - {id: Q609089, nom: "propulsion spatiale", niveaux: 1}
+      - {id: Q648588, nom: "propulsion électrique", niveaux: 1}
+      - {id: Q135841149, nom: "classe de moteurs", niveaux: 1}  # pas de libellé français dans Wikidata
+      - {id: Q135841150, nom: "type de moteur", niveaux: 1}  # pas de libellé français dans Wikidata
+      - {id: Q178777, nom: "moteur à réaction", niveaux: 1}
+      - {id: Q1477760, nom: "appareil de charge", niveaux: 1}
+      - {id: Q11019, nom: "machine", niveaux: 1}
+      - {id: Q13409250, nom: "téléporté", niveaux: 1}
     classes_exclues:
       - {id: Q12136, nom: "maladie"}
       - {id: Q193078, nom: "traumatisme"}
+      - {id: Q4167410, nom: "page d'homonymie de Wikimédia"}
     familles:
       - {id: electrique, nom: "Véhicules électriques", classes: [Q13629441]}
+      - {id: trains, nom: "Trains et métros", classes: [Q16858238, Q3491904, Q13409250]}
       - {id: avions, nom: "Avions et drones", classes: [Q11436]}
       - {id: fusees, nom: "Fusées", classes: [Q41291]}
       - {id: espace, nom: "Engins spatiaux", classes: [Q40218]}
+      - {id: moteurs, nom: "Moteurs et propulsion", classes: [Q609089, Q648588, Q135841149, Q135841150, Q178777, Q11019]}
       - {id: vehicules, nom: "Autres véhicules", classes: [Q42889]}
-      - {id: batteries, nom: "Batteries", classes: [Q267298]}
+      - {id: batteries, nom: "Batteries et recharge", classes: [Q267298, Q1477760]}
   - slug: sante-et-vivant
     titre: "Santé et vivant"
     question: "Quelles techniques et quels traitements soignent mieux ? Imagerie, opérations, vaccins, dispositifs, thérapies. Aucune maladie n'est une innovation, aucun conseil n'est donné."
@@ -249,22 +349,34 @@ themes:
       - {id: Q213901, nom: "thérapie génique"}
       - {id: Q181802, nom: "prothèse"}
       - {id: Q177719, nom: "diagnostic médical"}
-      - {id: Q15636229, nom: "chirurgie"}
-      - {id: Q600236, nom: "acte instrumental"}
+      - {id: Q15636229, nom: "procédure chirurgicale"}
+      - {id: Q600236, nom: "opération chirurgicale"}
       - {id: Q12140, nom: "médicament"}
+      - {id: Q3516872, nom: "techniques de biologie moléculaire", niveaux: 1}
+      - {id: Q229367, nom: "impression 3D", niveaux: 1}
+      - {id: Q1183543, nom: "dispositif", niveaux: 1}
+      - {id: Q11012, nom: "robot", niveaux: 2}
+      - {id: Q31207, nom: "soins de santé", niveaux: 1}
+      - {id: Q6901969, nom: "anticorps monospécifique", niveaux: 1}  # pas de libellé français dans Wikidata
+      - {id: Q967847, nom: "nanomatériau", niveaux: 1}
+      - {id: Q2671652, nom: "examen médical", niveaux: 1}
     classes_exclues:
       - {id: Q12136, nom: "maladie"}
       - {id: Q193078, nom: "traumatisme"}
       - {id: Q58734, nom: "pollution"}
+      - {id: Q4167410, nom: "page d'homonymie de Wikimédia"}
+      - {id: Q169872, nom: "symptôme"}
+      - {id: Q712378, nom: "organe"}
     familles:
       - {id: imagerie, nom: "Imagerie", classes: [Q931309]}
+      - {id: dispositifs, nom: "Dispositifs médicaux", classes: [Q6554101, Q181802, Q1183543, Q11012]}
       - {id: operations, nom: "Opérations", classes: [Q15636229, Q600236]}
-      - {id: dispositifs, nom: "Dispositifs médicaux", classes: [Q6554101, Q181802]}
       - {id: vaccins, nom: "Vaccins", classes: [Q134808]}
-      - {id: medicaments, nom: "Médicaments", classes: [Q12187, Q12140]}
+      - {id: medicaments, nom: "Médicaments", classes: [Q12187, Q12140, Q6901969]}
       - {id: genes, nom: "Thérapies génétiques", classes: [Q213901]}
-      - {id: diagnostic, nom: "Diagnostic", classes: [Q177719]}
-      - {id: therapies, nom: "Autres thérapies", classes: [Q179661, Q796194]}
+      - {id: diagnostic, nom: "Diagnostic", classes: [Q177719, Q2671652]}
+      - {id: therapies, nom: "Soins et thérapies", classes: [Q179661, Q796194, Q31207]}
+      - {id: biotech, nom: "Biotechnologies", classes: [Q3516872, Q229367, Q967847]}
   - slug: energie
     titre: "Énergie"
     question: "Comment produire, stocker et économiser l'énergie sans brûler du pétrole ? Soleil, vent, stockage, chaleur, nucléaire, carburants."
@@ -276,9 +388,9 @@ themes:
     classes:
       - {id: Q837718, nom: "stockage d'énergie"}
       - {id: Q2288996, nom: "accumulateur"}
-      - {id: Q267298, nom: "batterie"}
+      - {id: Q267298, nom: "pile électrique"}
       - {id: Q58803, nom: "cellule photovoltaïque"}
-      - {id: Q217941, nom: "panneau solaire"}
+      - {id: Q217941, nom: "panneau photovoltaïque"}
       - {id: Q49833, nom: "éolienne"}
       - {id: Q80877, nom: "réacteur nucléaire"}
       - {id: Q42501, nom: "combustible"}
@@ -286,17 +398,31 @@ themes:
       - {id: Q159719, nom: "centrale électrique"}
       - {id: Q131313, nom: "pompe à chaleur"}
       - {id: Q12705, nom: "énergie renouvelable"}
-      - {id: Q41491, nom: "captage du carbone"}
+      - {id: Q41491, nom: "capture et stockage du carbone"}
+      - {id: Q1522115, nom: "source d'énergie", niveaux: 1}
+      - {id: Q383973, nom: "production d'électricité", niveaux: 1}
+      - {id: Q1096907, nom: "réseau électrique", niveaux: 1}
+      - {id: Q1929999, nom: "production d'hydrogène", niveaux: 1}
+      - {id: Q64403, nom: "électrolyse", niveaux: 1}
+      - {id: Q209440, nom: "cellule galvanique", niveaux: 1}
+      - {id: Q5322, nom: "condensateur", niveaux: 1}
+      - {id: Q3935690, nom: "forme d'énergie", niveaux: 1}
+      - {id: Q130760, nom: "turbine", niveaux: 1}
+      - {id: Q238323, nom: "réaction nucléaire", niveaux: 1}
+      - {id: Q4915356, nom: "matière biologique", niveaux: 1}
+      - {id: Q774583, nom: "panneau solaire"}
     classes_exclues:
       - {id: Q12136, nom: "maladie"}
       - {id: Q58734, nom: "pollution"}
+      - {id: Q4167410, nom: "page d'homonymie de Wikimédia"}
     familles:
-      - {id: stockage, nom: "Stockage d'énergie", classes: [Q837718, Q2288996, Q267298]}
-      - {id: solaire, nom: "Énergie solaire", classes: [Q58803, Q217941]}
+      - {id: stockage, nom: "Stockage d'énergie", classes: [Q837718, Q2288996, Q267298, Q5322]}
+      - {id: solaire, nom: "Énergie solaire", classes: [Q58803, Q217941, Q774583]}
       - {id: vent, nom: "Énergie du vent", classes: [Q49833]}
-      - {id: nucleaire, nom: "Nucléaire", classes: [Q80877]}
-      - {id: carburants, nom: "Carburants", classes: [Q128991, Q42501]}
+      - {id: nucleaire, nom: "Nucléaire", classes: [Q80877, Q238323]}
+      - {id: carburants, nom: "Carburants", classes: [Q128991, Q42501, Q4915356]}
       - {id: chaleur, nom: "Chaleur et froid", classes: [Q131313]}
-      - {id: centrales, nom: "Centrales électriques", classes: [Q159719]}
-      - {id: renouvelable, nom: "Autres énergies renouvelables", classes: [Q12705]}
+      - {id: reseaux, nom: "Centrales et réseaux", classes: [Q159719, Q383973, Q1096907, Q130760]}
+      - {id: hydrogene, nom: "Hydrogène et piles", classes: [Q1929999, Q64403, Q209440]}
+      - {id: renouvelable, nom: "Autres énergies", classes: [Q12705, Q3935690, Q1522115]}
       - {id: carbone, nom: "Captage du carbone", classes: [Q41491]}

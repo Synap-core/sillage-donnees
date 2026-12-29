@@ -149,7 +149,7 @@ def test_momentum_is_the_ratio_of_shares_not_of_counts(doc):
     t = materials(doc)
     p = next(x for x in t["points"] if x["id"] == "rammed-earth")
     expected = (p["travail"] / t["etudes"]["travail"]) / (p["avant"] / t["etudes"]["avant"])
-    assert p["elan"] == round(expected, 2)
+    assert p["elan"] == round(expected / t["etudes"]["repere"], 2)
     assert p["travail"] / p["avant"] != p["elan"]  # all science grows: the raw ratio would be higher
 
 
@@ -377,7 +377,7 @@ def test_the_themes_file_is_the_only_human_choice_and_names_eight_themes():
 
 def test_the_published_rules_are_the_rules_of_the_code():
     text = " ".join(t for _, t in ar.RULES)
-    for number in (ar.MIN_WORK, ar.PER_FAMILY, ar.MAX_POINTS, int(ar.SUB_OVERLAP * 100), int(ar.WORLD_SHARE * 100), ar.ALONE_LINKS):
+    for number in (ar.MIN_WORK, ar.PER_FAMILY, ar.MAX_POINTS, int(ar.SUB_OVERLAP * 100), int(ar.WORLD_SHARE * 100), ar.ALONE_LINKS, ar.TOP_STUDIED, int(ar.SPREAD_SHARE * 100)):
         assert str(number) in text
     assert f"{ar.MAX_SPREAD:g}" in text
 
@@ -496,7 +496,7 @@ def test_the_replay_measures_are_the_sources_and_the_ratio_of_shares(replay):
     p = {x["id"]: x for x in materials(replay[1])["points"]}["w03"]
     assert (p["travailPlancher"], p["travail"], p["avant"]) == (288, 288, 230)
     expected = (288 / 20000) / (230 / 18000)
-    assert p["elan"] == round(expected, 2) and p["portee"] == round(29 / 288, 3) and p["france"] == {"etudes": 14, "part": 0.049}
+    assert p["elan"] == round(expected / materials(replay[1])["etudes"]["repere"], 2) and p["portee"] == round(29 / 288, 3) and p["france"] == {"etudes": 14, "part": 0.049}
     assert p["nom"] == "Chose 03" and p["nomVerifie"] is True and p["nomAnglais"] == "thing 03"
     assert p["age"] == 2012  # the present volume is 140 a year: a tenth is 14, 2011 has 10 and 2012 has 20
 
@@ -733,3 +733,22 @@ def test_a_thing_studied_elsewhere_leaves_only_when_nothing_ties_it_here(monkeyp
     assert "w03" in kept and rule["ecartes"] == 0
     left, linked, rule = run(tied=False)
     assert "w03" not in left and "w03" not in linked and rule["ecartes"] == 1 and rule["exemples"] == ["thing 03"] and len(left) == N_WORDS - 1
+
+
+def test_a_family_keeps_its_most_studied_and_those_that_move_most(monkeypatch):
+    oa, wd, projects, themes = _world()
+    real = ar.OpenAlex.groups
+
+    def groups(self, flt):  # w09, the least studied wood, has far fewer studies five years earlier: it moves
+        got = real(self, flt)
+        return {k: (n, 60 if k == "w09" and "2018-2020" in flt else c) for k, (n, c) in got.items()}
+
+    monkeypatch.setattr(ar.OpenAlex, "groups", groups)
+    t = materials(json.loads(ar.derive(oa, wd, projects, {}, TODAY, "2026-12-28T04:41:00Z", themes, only=ONLY)))
+    wood = {p["id"]: p for p in t["points"] if p["famille"] == "bois"}
+    assert len(wood) == ar.PER_FAMILY and {"w00", "w01", "w02", "w03", "w09"} <= wood.keys()
+    assert wood["w09"]["elan"] > 3 and 0.9 < wood["w00"]["elan"] < 1.1  # the ordinary thing moves like its domain: 1
+
+
+def test_a_large_domain_accepts_words_spread_over_more_topics():
+    assert ar.max_spread(43) == ar.max_spread(3) == ar.MAX_SPREAD and ar.max_spread(164) == pytest.approx(24.6)

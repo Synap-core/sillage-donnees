@@ -25,8 +25,8 @@
  *   `travailPlancher` = studies of the theme that carry the point in the last three full years, counted topic by topic: a sure minimum
  *   that every point has (at least 100);
  *   `travail` = the exact count of the same, `avant` = the same three years five years earlier (`fenetres`);
- *   `elan` = (share of the theme's studies now) / (share five years earlier), so a field that grows with all science is not counted
- *   as moving; null when `avant` is under 15 studies or a count is missing;
+ *   `elan` = (share of the theme's studies now) / (share five years earlier), divided by the same ratio for the ordinary thing of the
+ *   theme (`etudes.repere`, a median): 1 moves like the rest of its domain, 1.5 half as much again; null when `avant` is under 15 studies or a count is missing;
  *   `portee` = share of the point's studies among the 10 % most cited (0.1 is the average of science);
  *   `france` = studies with at least one author in France, and their share;
  *   `age` = the first year the point reaches 10 % of its present yearly volume in the theme (the mean of the last three full years):
@@ -81,6 +81,8 @@ export interface ArbreStudies {
   /** With an author in France, and the share. */
   france: number;
   partFrance: number;
+  /** How the share of the ordinary thing of the theme moved between the two windows (the median of every candidate): `elan` is counted against it. */
+  repere: number;
   /** Share among the 10 % most cited (0.1 = average). */
   top10: number;
 }
