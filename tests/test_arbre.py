@@ -787,3 +787,20 @@ def test_a_surprise_in_one_domain_keeps_its_published_version_and_the_other_doma
     body = json.loads(ar.derive(oa, wd, projects, {}, TODAY, "2026-12-29T04:41:00Z", themes, only={"materiaux-et-chimie", "energie"}, previous=kept, notes=notes))
     assert len(materials(body)["points"]) == N_WORDS and len(notes) == 1 and notes[0].startswith("energie : gardé tel que publié (AttributeError")
     assert "Traceback" in capsys.readouterr().err
+
+
+def test_a_published_theme_of_an_older_contract_is_dropped_and_does_not_refuse_the_whole_file(replay):
+    """29 Dec 2026: energie, published before `etudes.repere` existed, was copied as it was and the finished file of every other domain was refused."""
+    oa, wd, projects, themes = _world()
+    old = json.loads(json.dumps(materials(replay[1])))
+    old["slug"] = "energie"
+    del old["etudes"]["repere"]
+    notes: list[str] = []
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(ar, "PER_FAMILY", 10)
+        body = json.loads(ar.derive(oa, wd, projects, {}, TODAY, "2026-12-29T04:41:00Z", themes, only=ONLY, previous={"energie": old}, notes=notes))
+    ar.m.ArbreFile.model_validate(body)
+    energy = next(t for t in body["themes"] if t["slug"] == "energie")
+    assert energy["rempli"] is False and energy["points"] == [] and energy["absent"]
+    assert len(materials(body)["points"]) == N_WORDS
+    assert len(notes) == 1 and notes[0].startswith("energie : version publiée écartée") and "etudes.repere" in notes[0]

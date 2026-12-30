@@ -49,6 +49,7 @@ from urllib.parse import quote, urlencode
 
 import httpx
 import yaml
+from pydantic import ValidationError
 
 from . import models_arbre as m
 from .check import FORBIDDEN_WORDS
@@ -963,6 +964,21 @@ def empty_theme(theme: Theme, why: str | None = None) -> dict:
 
 # ─── Page ──────────────────────────────────────────────────────────────────────
 
+def still_valid(previous: dict[str, dict], notes: list[str]) -> dict[str, dict]:
+    """The published themes that today's contract still accepts. One written before a change of the contract is dropped (it counts as never
+    published, until its turn comes): kept, it would make the whole file refused, and no other domain could be published any more."""
+    kept = {}
+    for slug, theme in previous.items():
+        try:
+            m.ArbreTheme.model_validate(theme)
+        except ValidationError as exc:
+            where = ".".join(str(x) for x in exc.errors()[0]["loc"])
+            notes.append(f"{slug} : version publiée écartée, écrite avant un changement du contrat ({where}) ; à recalculer")
+            continue
+        kept[slug] = theme
+    return kept
+
+
 def derive(oa: OpenAlex, wd: Wikidata, projects: list[list], stamps: dict, today: dt.date | None = None, generated_at: str | None = None,
            themes: list[Theme] | None = None, only: set[str] | None = None, previous: dict | None = None, notes: list[str] | None = None) -> bytes:
     """`only`: the slugs of the themes to compute now (default: every filled one). The others are kept as `previous` published them
@@ -970,8 +986,8 @@ def derive(oa: OpenAlex, wd: Wikidata, projects: list[list], stamps: dict, today
     the published file is never made poorer by an incomplete run."""
     today = today or dt.date.today()
     themes = themes or load_themes()
-    previous = previous or {}
     notes = notes if notes is not None else []
+    previous = still_valid(previous or {}, notes)
     now, before = windows(today)
     out: list[dict] = []
     failed: list[BaseException] = []
