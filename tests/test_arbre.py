@@ -752,3 +752,55 @@ def test_a_family_keeps_its_most_studied_and_those_that_move_most(monkeypatch):
 
 def test_a_large_domain_accepts_words_spread_over_more_topics():
     assert ar.max_spread(43) == ar.max_spread(3) == ar.MAX_SPREAD and ar.max_spread(164) == pytest.approx(24.6)
+
+
+def test_an_image_or_an_item_with_nothing_said_about_it_is_an_empty_map_not_a_crash():
+    """MediaWiki and Wikidata write an empty map as an empty list (seen on 29 December 2026: one such picture took a whole run down)."""
+    def answer(request: httpx.Request) -> httpx.Response:
+        if request.url.host == "commons.wikimedia.org":
+            return httpx.Response(200, json={"query": {"pages": {"1": {"title": "File:Vide.jpg", "imageinfo": [{"descriptionurl": "https://commons.wikimedia.org/wiki/File:Vide.jpg", "extmetadata": []}]}}}})
+        return httpx.Response(200, json={"entities": {"Q1": {"labels": [], "claims": [], "sitelinks": [], "descriptions": [], "aliases": []}}})
+
+    with httpx.Client(transport=httpx.MockTransport(answer)) as c:
+        wd = ar.Wikidata(None, c)
+        wd.pause = 0
+        wd.images({"Vide.jpg"})
+        wd.need({"Q1"})
+        wd.cards({"Q1"})
+    assert wd.calls["cm:Vide.jpg"] == {"auteur": None, "licence": None, "page": "https://commons.wikimedia.org/wiki/File:Vide.jpg"}
+    assert wd.calls["Q1"] == {"en": None, "fr": None, "up": []} and wd.calls["card:Q1"] == {"titre": None, "description": None, "image": None}
+
+
+def test_a_surprise_in_one_domain_keeps_its_published_version_and_the_other_domain_goes_on(replay, monkeypatch, capsys):
+    oa, wd, projects, themes = _world()
+    kept = {t["slug"]: t for t in json.loads(replay[0])["themes"]}
+    real = ar.build_theme
+
+    def build(theme, *a, **k):
+        if theme.slug == "energie":
+            raise AttributeError("'list' object has no attribute 'get'")
+        return real(theme, *a, **k)
+
+    monkeypatch.setattr(ar, "build_theme", build)
+    monkeypatch.setattr(ar, "PER_FAMILY", 10)
+    notes: list[str] = []
+    body = json.loads(ar.derive(oa, wd, projects, {}, TODAY, "2026-12-29T04:41:00Z", themes, only={"materiaux-et-chimie", "energie"}, previous=kept, notes=notes))
+    assert len(materials(body)["points"]) == N_WORDS and len(notes) == 1 and notes[0].startswith("energie : gardé tel que publié (AttributeError")
+    assert "Traceback" in capsys.readouterr().err
+
+
+def test_a_published_theme_of_an_older_contract_is_dropped_and_does_not_refuse_the_whole_file(replay):
+    """29 Dec 2026: energie, published before `etudes.repere` existed, was copied as it was and the finished file of every other domain was refused."""
+    oa, wd, projects, themes = _world()
+    old = json.loads(json.dumps(materials(replay[1])))
+    old["slug"] = "energie"
+    del old["etudes"]["repere"]
+    notes: list[str] = []
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(ar, "PER_FAMILY", 10)
+        body = json.loads(ar.derive(oa, wd, projects, {}, TODAY, "2026-12-29T04:41:00Z", themes, only=ONLY, previous={"energie": old}, notes=notes))
+    ar.m.ArbreFile.model_validate(body)
+    energy = next(t for t in body["themes"] if t["slug"] == "energie")
+    assert energy["rempli"] is False and energy["points"] == [] and energy["absent"]
+    assert len(materials(body)["points"]) == N_WORDS
+    assert len(notes) == 1 and notes[0].startswith("energie : version publiée écartée") and "etudes.repere" in notes[0]
