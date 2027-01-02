@@ -804,3 +804,17 @@ def test_a_published_theme_of_an_older_contract_is_dropped_and_does_not_refuse_t
     assert energy["rempli"] is False and energy["points"] == [] and energy["absent"]
     assert len(materials(body)["points"]) == N_WORDS
     assert len(notes) == 1 and notes[0].startswith("energie : version publiée écartée") and "etudes.repere" in notes[0]
+
+
+def test_on_new_year_a_domain_not_redone_yet_is_still_right(replay):
+    """1 Jan 2027: the window moved by a year, and every domain computed in December made the whole file refused, every day."""
+    oa, wd, projects, themes = _world()
+    day = dt.date(2027, 1, 2)
+    kept = {t["slug"]: t for t in json.loads(replay[0])["themes"]}
+    body = ar.derive(oa, wd, projects, {}, day, "2027-01-02T04:41:00Z", themes, only=set(), previous=kept)
+    assert json.loads(body)["fenetres"]["travail"] == {"de": 2024, "a": 2026}
+    bad = [r for r in ar.verify(body, day) if r[0] in ("arbre:fiches", "arbre:fenetres", "arbre:contrat") and not r[1]]
+    assert bad == []
+    short = json.loads(body)
+    materials(short)["points"][0]["annees"]["valeurs"].pop()
+    assert "arbre:fiches" in {n for n, ok, _ in ar.verify(json.dumps(short, ensure_ascii=False).encode(), day) if not ok}

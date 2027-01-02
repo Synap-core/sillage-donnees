@@ -5,6 +5,7 @@ from __future__ import annotations
 import datetime as dt
 import hashlib
 import json
+import re
 import time
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -90,6 +91,10 @@ def download(url: str, dest: Path, params: dict | None = None, retries: int = 6)
                 with part.open("ab" if resumed else "wb") as f:
                     for chunk in r.iter_bytes():  # as received: a fixed chunk size would lose the last one at a cut
                         f.write(chunk)
+            if dest.suffix == ".zip" and (head := part.open("rb").read(2000)).lstrip()[:1] == b"<":
+                title = re.search(rb"<title>(.*?)</title>", head, re.S | re.I)  # data.assemblee-nationale.fr, from 30 Dec 2026: 200 and "Site en cours de maintenance"
+                part.unlink()
+                raise RuntimeError(f"la source a envoyé une page web au lieu de l'archive : {title[1].decode(errors='replace').strip() if title else 'sans titre'}")
             part.replace(dest)
             return
         except (httpx.HTTPError, OSError) as exc:

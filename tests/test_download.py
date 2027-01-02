@@ -102,3 +102,19 @@ def test_cuts_without_progress_stop_the_run(server, tmp_path):
     with pytest.raises(httpx.HTTPError):
         get(server, tmp_path, retries=3)
     assert len(server.asked) == 3
+
+
+def test_a_web_page_sent_instead_of_an_archive_says_so(server, tmp_path):
+    """data.assemblee-nationale.fr, 30 Dec 2026: status 200, and a page "Site en cours de maintenance" where the zip should be."""
+    server.plan = [(b"<!DOCTYPE html>\n<html><head><title>Site en cours de maintenance</title>", None, None, 200)]
+    dest = tmp_path / "f.zip"
+    with pytest.raises(RuntimeError, match="page web.*Site en cours de maintenance"):
+        snapshot.download(f"http://127.0.0.1:{server.server_port}/f", dest)
+    assert server.asked == [None] and list(tmp_path.iterdir()) == []
+
+
+def test_a_real_archive_passes(server, tmp_path):
+    server.plan = [(b"PK\x03\x04" + OLD, None, None, 200)]
+    dest = tmp_path / "f.zip"
+    snapshot.download(f"http://127.0.0.1:{server.server_port}/f", dest)
+    assert dest.read_bytes()[:2] == b"PK"

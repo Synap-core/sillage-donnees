@@ -1043,7 +1043,7 @@ def derive(oa: OpenAlex, wd: Wikidata, projects: list[list], stamps: dict, today
                        "liens": sum(len(t["liens"]) for t in out), "familles": sum(len(t["familles"]) for t in out),
                        "nomsFrancais": sum(p["nomVerifie"] for p in pts), "aMesurer": sum(p["aMesurer"] for p in pts)},
         "limites": [
-            "Un domaine est refait par jour (le budget gratuit d'OpenAlex est par jour) : `calculeLe` dit la date du dernier calcul de chaque domaine ; un domaine qui n'a pas pu être refait garde sa version publiée.",
+            "Un domaine est refait par jour (le budget gratuit d'OpenAlex est par jour) : `calculeLe` dit la date du dernier calcul de chaque domaine ; un domaine qui n'a pas pu être refait garde sa version publiée. Les années comparées sont les trois dernières années complètes à cette date : début janvier, un domaine pas encore refait s'arrête un an plus tôt que les autres.",
             "Un point est un mot-clé que l'on trouve dans des études scientifiques : l'activité de recherche n'est pas l'utilité d'une chose, ni sa réussite.",
             "Les études sont comptées dans la base mondiale OpenAlex, où l'anglais domine : une chose étudiée surtout dans une autre langue est sous-comptée.",
             "Des publications ne disent pas un avancement : un chiffre qui monte dit qu'on en parle plus, pas que la chose marche mieux.",
@@ -1092,6 +1092,8 @@ def verify(body: bytes, today: dt.date | None = None) -> list[Result]:
         ids = [p.id for p in t.points]
         if len(set(ids)) != n:
             problems["points"].append(f"{t.slug} : identifiants en double")
+        # a domain kept as published ends at the last full year of ITS day: on 1 January it is not redone yet, and it is still right
+        last_year = windows(dt.date.fromisoformat(t.calculeLe) if t.calculeLe else today)[0][1]
         fam = {f.id: f for f in t.familles}
         placed = [i for f in t.familles for i in f.points]
         if sorted(placed) != sorted(ids) or any(p.famille not in fam or p.id not in fam[p.famille].points for p in t.points):
@@ -1125,7 +1127,7 @@ def verify(body: bytes, today: dt.date | None = None) -> list[Result]:
             e = p.explication
             if e is not None and (not e.texte or len(e.texte) > EXPLAIN_MAX + 1 or "(" in e.texte or not e.url.startswith("https://") or not e.licence):
                 problems["fiches"].append(f"{p.id} explication trop longue, avec parenthèse ou sans source")
-            if p.annees is not None and (p.annees.de != SERIES_FROM or len(p.annees.valeurs) != page.fenetres.travail.a - SERIES_FROM + 1 or min(p.annees.valeurs) < 0):
+            if p.annees is not None and (p.annees.de != SERIES_FROM or len(p.annees.valeurs) != last_year - SERIES_FROM + 1 or min(p.annees.valeurs) < 0):
                 problems["fiches"].append(f"{p.id} série par année hors des bornes")
             if p.domaines[:1] != [t.slug] or len(set(p.domaines)) != len(p.domaines):
                 problems["fiches"].append(f"{p.id} domaines")
